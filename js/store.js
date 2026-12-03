@@ -637,7 +637,8 @@
       get: async (id) => { if (!id) return null; if (cache.has(id)) return cache.get(id); const v = await tx("readonly", (s) => s.get(id)); if (v) cache.set(id, v); return v || null; },
       del: async (id) => { cache.delete(id); return tx("readwrite", (s) => s.delete(id)); },
       all: async () => { const d = await open(); return new Promise((res) => { const out = {}; const t = d.transaction("fotos"); const c = t.objectStore("fotos").openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out[cur.key] = cur.value; cur.continue(); } else res(out); }; }); },
-      putRaw: async (id, v) => tx("readwrite", (s) => s.put(v, id))
+      putRaw: async (id, v) => tx("readwrite", (s) => s.put(v, id)),
+      limpar: async () => { cache.clear(); return tx("readwrite", (s) => s.clear()); }
     };
   })();
 
@@ -757,7 +758,7 @@
   window.Store = {
     get db() { return db; }, save, audit, uid, today, upsert, remove, removeAluno, Q, Photos: PhotosProxy, compress,
     exportar, importar, demo,
-    reset: async () => { if (SRV.ativo) { const r = await req("POST", "/api/workspace/reset", {}); db = normaliza(r); SRV.rev = r.rev; return; } db = empty(); save(); },
+    reset: async () => { if (SRV.ativo) { const r = await req("POST", "/api/workspace/reset", {}); db = normaliza(r); SRV.rev = r.rev; return; } db = empty(); save(); try { await PhotosLocal.limpar(); } catch (e) {} try { Object.keys(localStorage).filter((k) => k.startsWith("bodyscan.sessao.")).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
     init, entrar, trocarPin, sair, info, get servidor() { return SRV.ativo; }, get statusSync() { return SRV.status; },
     set onRemote(f) { SRV.onRemote = f; }, set onStatus(f) { SRV.onStatus = f; },
     OBJETIVOS, PERIMETROS, METODOS, DOBRAS, BIO, POSTURAL, GRAUS, CORRETIVOS, TIPOS_EX, ANAMNESE, PARQ, REGIOES, PROTOCOLOS, ROTULOS, GRUPOS,
