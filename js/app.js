@@ -42,6 +42,8 @@
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
     shrink: '<path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/>',
+    equipe: '<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.4c2.3.2 4 1.8 4.5 4.6"/>',
+    sair: '<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4"/><path d="M6 12h10"/>',
     radar: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/><path d="M12 12 19 5"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>'
   };
@@ -77,11 +79,12 @@
             <a href="#/alunos" data-nav="alunos">${ic("alunos")}Alunos</a>
             <a href="#/avaliar" data-nav="avaliar">${ic("scan")}Nova avaliação</a>
             <div class="nav-label">Sistema</div>
+            ${S.nuvem && S.Nuvem.master ? `<a href="#/equipe" data-nav="equipe">${ic("equipe")}Equipe</a>` : ""}
             <a href="#/auditoria" data-nav="auditoria">${ic("log")}Auditoria</a>
             <a href="#/config" data-nav="config">${ic("config")}Configurações</a>
           </nav>
           <div class="side-foot"><strong>${esc(prof.nome || "Profissional")}</strong>${esc(prof.registro || "Registro não informado")}
-            <div class="sync" id="sync" role="status" aria-live="polite">${S.servidor ? '<span class="dot"></span><span>Salvo no computador</span>' : '<span class="dot"></span><span>Só neste navegador</span>'}</div></div>
+            <div class="sync" id="sync" role="status" aria-live="polite">${S.servidor ? '<span class="dot"></span><span>Salvo no computador</span>' : S.nuvem ? '<span class="dot"></span><span>Salvo na nuvem</span>' : '<span class="dot"></span><span>Só neste navegador</span>'}</div>${S.nuvem ? `<button type="button" class="btn btn-ghost btn-sm side-sair" id="sairNuvem">${ic("sair")}Sair</button>` : ""}</div>
         </aside>
         <div class="main">
           <div class="topbar">
@@ -91,6 +94,7 @@
           <main id="conteudo" class="page" tabindex="-1"></main>
         </div>
       </div>`;
+    const sn = $("#sairNuvem"); if (sn) sn.addEventListener("click", async () => { sn.disabled = true; await S.Nuvem.sair(); location.reload(); });
     $("#menuBtn").addEventListener("click", (e) => {
       const open = $("#side").classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", open);
     });
@@ -104,7 +108,7 @@
     const main = $("#conteudo");
     $("#side").classList.remove("open"); $("#menuBtn").setAttribute("aria-expanded", "false");
     $$(".nav a").forEach((a) => a.removeAttribute("aria-current"));
-    const navKey = { painel: "painel", comando: "comando", alunos: "alunos", aluno: "alunos", avaliar: "avaliar", avaliacao: "alunos", relatorio: "alunos", auditoria: "auditoria", config: "config" }[parts[0]];
+    const navKey = { painel: "painel", comando: "comando", alunos: "alunos", aluno: "alunos", avaliar: "avaliar", avaliacao: "alunos", relatorio: "alunos", auditoria: "auditoria", config: "config", equipe: "equipe" }[parts[0]];
     const na = $(`.nav a[data-nav="${navKey}"]`); if (na) na.setAttribute("aria-current", "page");
 
     let view;
@@ -127,6 +131,7 @@
       case "relatorio": { const av = S.Q.avaliacao(parts[1]); view = av ? Relatorio(av) : NaoEncontrado(); break; }
       case "auditoria": view = Auditoria(); break;
       case "config": view = Config(); break;
+      case "equipe": view = S.nuvem && S.Nuvem.master ? Equipe() : NaoEncontrado(); break;
       default: view = NaoEncontrado();
     }
     main.innerHTML = `<div class="view-enter">${view.html}</div>`;
@@ -1766,11 +1771,15 @@
           <div class="field"><label for="pr">Registro profissional</label><input type="text" id="pr" name="registro" value="${esc(p.registro)}" placeholder="CREF 000000-G/UF"></div>
           <div class="field"><label for="pe">E-mail</label><input type="email" id="pe" name="email" value="${esc(p.email)}"></div>
         </div><div class="btn-row" style="margin-top:18px"><button class="btn btn-primary" type="submit">Salvar dados</button></div></form>
-        <div class="card"><h2 style="margin-bottom:8px">Backup</h2><p class="muted small">${S.servidor ? "Os dados ficam na pasta <span class=\"mono\">dados</span> do sistema, com cópia automática diária em <span class=\"mono\">dados\\backups</span>. Exporte também um arquivo de vez em quando e guarde fora do computador: ele contém dados de saúde e fotos." : "Os dados ficam guardados só neste navegador. Exporte um arquivo com regularidade e guarde em local seguro: ele contém dados de saúde e fotos."}</p>
+        <div class="card"><h2 style="margin-bottom:8px">Backup</h2><p class="muted small">${S.nuvem ? "Os dados ficam na nuvem, protegidos pela sua senha, e aparecem em qualquer aparelho em que você entrar. Exporte um arquivo de vez em quando e guarde em local seguro: ele contém dados de saúde e fotos." : S.servidor ? "Os dados ficam na pasta <span class=\"mono\">dados</span> do sistema, com cópia automática diária em <span class=\"mono\">dados\\backups</span>. Exporte também um arquivo de vez em quando e guarde fora do computador: ele contém dados de saúde e fotos." : "Os dados ficam guardados só neste navegador. Exporte um arquivo com regularidade e guarde em local seguro: ele contém dados de saúde e fotos."}</p>
           <div class="btn-row" style="margin-top:16px"><button class="btn" id="exp">${ic("download")}Exportar backup</button><label class="btn" for="imp">${ic("upload")}Importar backup</label><input type="file" id="imp" accept="application/json" hidden></div>
           <hr class="sep"><h2 style="margin-bottom:8px">Dados</h2><p class="muted small">${S.db.alunos.length} alunos, ${S.db.avaliacoes.length} avaliações.</p>
           <div class="btn-row" style="margin-top:12px"><button class="btn" id="demo">Carregar exemplos</button><button class="btn btn-danger" id="reset">${ic("trash")}Apagar tudo</button></div></div>
-        ${S.servidor ? '<div class="card" id="srv" style="grid-column:1/-1"><p class="muted">Lendo o servidor…</p></div>'
+        ${S.nuvem ? `<div class="card" style="grid-column:1/-1"><div class="card-head"><h2>Sua conta</h2><span class="tag ${S.Nuvem.master ? "accent" : ""}">${S.Nuvem.master ? "Master" : "Personal"}</span></div>
+            <dl class="kv"><dt>E-mail</dt><dd>${esc(S.Nuvem.email || "")}</dd><dt>Dados</dt><dd>Salvos na nuvem, visíveis só para esta conta</dd></dl>
+            <hr class="sep"><form id="fsenha"><h3 style="margin-bottom:12px">Trocar senha</h3><div class="fields"><div class="field"><label for="ns1">Nova senha</label><input type="password" id="ns1" autocomplete="new-password" minlength="8"></div><div class="field"><label for="ns2">Repita a nova senha</label><input type="password" id="ns2" autocomplete="new-password" minlength="8"></div></div>
+            <div class="btn-row" style="margin-top:12px"><button class="btn" type="submit">Trocar senha</button><button class="btn btn-ghost" type="button" id="sairConta">${ic("sair")}Sair desta conta</button></div><p class="field-error" id="senhaErr" role="alert"></p></form></div>`
+        : S.servidor ? '<div class="card" id="srv" style="grid-column:1/-1"><p class="muted">Lendo o servidor…</p></div>'
           : `<div class="card" style="grid-column:1/-1"><h2 style="margin-bottom:8px">Usar no celular e guardar em disco</h2><p class="muted small" style="margin:0">Você abriu o sistema direto pelo arquivo. Para guardar os dados na pasta do sistema e abrir no celular pelo Wi-Fi, feche esta janela e abra pelo <strong>iniciar.bat</strong>. Para levar os dados atuais, exporte um backup aqui e importe depois de abrir pelo iniciar.bat.</p></div>`}
       </div>`,
       mount: (root) => {
@@ -1782,7 +1791,16 @@
         });
         $("#imp", root).addEventListener("change", async (e) => { const f = e.target.files[0]; if (!f) return; try { await S.importar(await f.text()); shell(); render(); toast("Backup importado"); } catch (err) { toast("Arquivo inválido"); } });
         $("#demo", root).addEventListener("click", () => { S.demo(); shell(); render(); toast("Exemplos carregados"); });
-        $("#reset", root).addEventListener("click", async () => { if (confirm(S.servidor ? "Apagar todos os alunos, avaliações e registros? Uma cópia fica em dados\\backups." : "Apagar todos os alunos, avaliações e registros deste navegador?")) { await S.reset(); shell(); render(); toast("Dados apagados"); } });
+        $("#reset", root).addEventListener("click", async () => { if (confirm(S.servidor ? "Apagar todos os alunos, avaliações e registros? Uma cópia fica em dados\\backups." : S.nuvem ? "Apagar todos os alunos, avaliações, fotos e registros desta conta? Não dá para desfazer." : "Apagar todos os alunos, avaliações e registros deste navegador?")) { await S.reset(); shell(); render(); toast("Dados apagados"); } });
+        const fs = $("#fsenha", root);
+        if (fs) {
+          fs.addEventListener("submit", async (e) => {
+            e.preventDefault(); const a = $("#ns1").value, b = $("#ns2").value, er = $("#senhaErr");
+            const prob = senhaFraca(a); if (prob) { er.textContent = prob; return; } if (a !== b) { er.textContent = "As duas senhas não são iguais."; return; }
+            try { await S.Nuvem.novaSenha(a); e.target.reset(); er.textContent = ""; toast("Senha trocada"); } catch (err) { er.textContent = err.message; }
+          });
+          $("#sairConta", root).addEventListener("click", async () => { await S.Nuvem.sair(); location.reload(); });
+        }
         const srv = $("#srv", root);
         if (srv && S.servidor) S.info().then((i) => {
           srv.innerHTML = `<div class="card-head"><h2>Servidor local</h2><span class="tag good"><span class="dot"></span>Ligado</span></div>
@@ -1795,6 +1813,92 @@
           $("#fpin", srv).addEventListener("submit", async (e) => { e.preventDefault(); try { await S.trocarPin($("#pa").value, $("#pnv").value); S.audit("Alteração", "PIN", null, "PIN trocado"); S.save(); toast("PIN trocado. Os outros aparelhos vão pedir o novo PIN."); e.target.reset(); $("#pinErr").textContent = ""; } catch (err) { $("#pinErr").textContent = err.message; } });
           $("#sair", srv).addEventListener("click", async () => { await S.sair(); location.reload(); });
         }).catch(() => { srv.innerHTML = '<p class="muted">Não foi possível ler os dados do servidor.</p>'; });
+      } };
+  }
+
+  /* ---------- Acesso na nuvem: entrar, primeiro acesso, esqueci a senha, nova senha ---------- */
+  function senhaFraca(v) {
+    if (!v || v.length < 8) return "Use pelo menos 8 caracteres.";
+    if (!/[A-Za-z]/.test(v) || !/\d/.test(v)) return "Misture letras e números.";
+    return "";
+  }
+  function telaNuvem(modo, aviso) {
+    const T = {
+      login: { t: "Entrar", d: "Use o e-mail e a senha da sua conta.", b: "Entrar" },
+      primeiro: { t: "Primeiro acesso", d: "Use o e-mail que o administrador liberou e crie a sua senha.", b: "Criar senha" },
+      esqueci: { t: "Esqueci a senha", d: "Enviamos um link para o seu e-mail para criar uma senha nova.", b: "Enviar link" },
+      "nova-senha": { t: "Crie a nova senha", d: "Escolha uma senha com pelo menos 8 caracteres, misturando letras e números.", b: "Salvar senha" },
+      bloqueado: { t: "Acesso desativado", d: "Esta conta está desativada ou ainda não foi liberada. Fale com o administrador.", b: "" }
+    }[modo];
+    document.title = T.t + " · Body Scan";
+    const email = ["login", "primeiro", "esqueci"].includes(modo);
+    const senha = ["login", "primeiro", "nova-senha"].includes(modo);
+    const dupla = ["primeiro", "nova-senha"].includes(modo);
+    $("#app").innerHTML = `<main class="gate"><form class="card gate-card gate-login" id="fn" novalidate>
+      <span class="brand-mark" style="width:44px;height:44px">${ic("scan")}</span>
+      <h1>${T.t}</h1><p class="muted">${T.d}</p>
+      ${aviso ? `<p class="gate-aviso" role="status">${esc(aviso)}</p>` : ""}
+      ${email ? '<div class="field"><label for="em">E-mail</label><input type="email" id="em" autocomplete="email" inputmode="email" required autofocus></div>' : ""}
+      ${senha ? `<div class="field"><label for="se">${dupla ? "Senha nova" : "Senha"}</label><input type="password" id="se" autocomplete="${dupla ? "new-password" : "current-password"}" required ${email ? "" : "autofocus"}></div>` : ""}
+      ${dupla ? '<div class="field"><label for="se2">Repita a senha</label><input type="password" id="se2" autocomplete="new-password" required></div>' : ""}
+      <p class="field-error" id="nerr" role="alert"></p>
+      ${T.b ? `<button class="btn btn-primary" type="submit">${T.b}</button>` : ""}
+      <div class="gate-links">
+        ${modo === "login" ? '<a href="#" data-ir="esqueci">Esqueci a senha</a><a href="#" data-ir="primeiro">Primeiro acesso</a>' : ""}
+        ${modo === "primeiro" || modo === "esqueci" ? '<a href="#" data-ir="login">Voltar para entrar</a>' : ""}
+        ${modo === "bloqueado" ? '<a href="#" data-sair>Sair</a>' : ""}
+      </div></form></main>`;
+    $$("[data-ir]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); telaNuvem(a.dataset.ir); }));
+    const sa = $("[data-sair]"); if (sa) sa.addEventListener("click", async (e) => { e.preventDefault(); await S.Nuvem.sair(); location.reload(); });
+    $("#fn").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const er = $("#nerr"), btn = $("#fn button[type=submit]"); er.textContent = "";
+      const em = email ? $("#em").value.trim() : "", se = senha ? $("#se").value : "";
+      if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite um e-mail válido."; return; }
+      if (dupla) { const prob = senhaFraca(se); if (prob) { er.textContent = prob; return; } if (se !== $("#se2").value) { er.textContent = "As duas senhas não são iguais."; return; } }
+      if (modo === "login" && !se) { er.textContent = "Digite a senha."; return; }
+      btn.disabled = true;
+      try {
+        if (modo === "login") { await S.Nuvem.entrar(em, se); location.reload(); return; }
+        if (modo === "primeiro") { const r = await S.Nuvem.cadastrar(em, se); if (!r.precisaConfirmar) { location.reload(); return; } telaNuvem("login", "Enviamos um link para " + em + ". Abra o e-mail, toque no link para confirmar e depois entre com a sua senha."); return; }
+        if (modo === "esqueci") { await S.Nuvem.esqueci(em); telaNuvem("login", "Se este e-mail tiver conta, chega um link em alguns minutos. Confira também o spam."); return; }
+        if (modo === "nova-senha") { await S.Nuvem.novaSenha(se); location.reload(); return; }
+      } catch (err) { er.textContent = err.message; btn.disabled = false; }
+    });
+  }
+
+  /* ---------- Equipe (só a conta master): liberar e desativar personais ---------- */
+  function Equipe() {
+    return { title: "Equipe", html: `
+      <header class="page-head"><div><p class="eyebrow">Conta master</p><h1>Equipe</h1><p class="lead">Libere o e-mail de cada personal. Ele entra em <b>Primeiro acesso</b>, cria a própria senha e passa a ver só os alunos dele.</p></div></header>
+      <div class="grid g-2">
+        <form class="card" id="fconv" novalidate><h2 style="margin-bottom:16px">Liberar personal</h2><div class="fields wide">
+          <div class="field"><label for="cn">Nome</label><input type="text" id="cn" autocomplete="off"></div>
+          <div class="field"><label for="ce">E-mail</label><input type="email" id="ce" inputmode="email" autocomplete="off" required></div></div>
+          <p class="field-error" id="cerr" role="alert"></p>
+          <div class="btn-row" style="margin-top:12px"><button class="btn btn-primary" type="submit">${ic("plus")}Liberar acesso</button></div>
+          <p class="muted small" style="margin:14px 0 0">Depois, mande para o personal o endereço do sistema e diga para tocar em <b>Primeiro acesso</b> com este e-mail.</p></form>
+        <div class="card" id="eqConv"><h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2><p class="muted">Carregando…</p></div>
+        <div class="card" id="eqPerf" style="grid-column:1/-1"><h2 style="margin-bottom:8px">Contas</h2><p class="muted">Carregando…</p></div>
+      </div>`,
+      mount: (root) => {
+        const carregar = async () => {
+          let d; try { d = await S.Nuvem.equipe(); } catch (err) { $("#eqPerf", root).innerHTML = `<h2>Contas</h2><p class="field-error">${esc(err.message)}</p>`; return; }
+          $("#eqConv", root).innerHTML = `<h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2>${d.convites.length ? `<div class="list">${d.convites.map((c) => `<div class="list-item"><span><b>${esc(c.nome || c.email)}</b><br><span class="muted small">${esc(c.email)}</span></span><button type="button" class="btn btn-ghost btn-sm" data-rm="${esc(c.email)}">${ic("trash")}Cancelar</button></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">Nenhum e-mail aguardando.</p>'}`;
+          $("#eqPerf", root).innerHTML = `<h2 style="margin-bottom:8px">Contas</h2><div class="list">${d.perfis.map((p) => `<div class="list-item"><span><b>${esc(p.nome || p.email)}</b> <span class="tag ${p.papel === "master" ? "accent" : ""}">${p.papel === "master" ? "Master" : "Personal"}</span> ${p.ativo ? "" : '<span class="tag bad">Desativado</span>'}<br><span class="muted small">${esc(p.email)}</span></span>${p.papel === "master" ? "" : `<button type="button" class="btn ${p.ativo ? "btn-ghost" : ""} btn-sm" data-at="${esc(p.id)}" data-v="${p.ativo ? "0" : "1"}">${p.ativo ? "Desativar" : "Reativar"}</button>`}</div>`).join("")}</div>`;
+          $$("[data-rm]", root).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; try { await S.Nuvem.removerConvite(b.dataset.rm); toast("Liberação cancelada"); } catch (err) { toast(err.message); } carregar(); }));
+          $$("[data-at]", root).forEach((b) => b.addEventListener("click", async () => {
+            const ativar = b.dataset.v === "1";
+            if (!ativar && !confirm("Desativar este personal? Ele não consegue mais entrar nem ver os alunos até você reativar.")) return;
+            b.disabled = true; try { await S.Nuvem.definirAtivo(b.dataset.at, ativar); toast(ativar ? "Conta reativada" : "Conta desativada"); } catch (err) { toast(err.message); } carregar();
+          }));
+        };
+        $("#fconv", root).addEventListener("submit", async (e) => {
+          e.preventDefault(); const em = $("#ce").value.trim(), nm = $("#cn").value.trim(), er = $("#cerr");
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite um e-mail válido."; return; }
+          try { await S.Nuvem.convidar(em, nm); er.textContent = ""; e.target.reset(); toast("Acesso liberado para " + em); S.audit("Liberação", "Equipe", null, em); S.save(); carregar(); } catch (err) { er.textContent = err.message; }
+        });
+        carregar();
       } };
   }
 
@@ -1821,6 +1925,7 @@
   async function iniciar() {
     let st;
     try { st = await S.init(); } catch (e) { st = { precisa: null }; }
+    if (st.modo === "nuvem" && st.precisa) return telaNuvem(st.precisa, st.erro);
     if (st.precisa) return telaPin(st.precisa === "criar-pin");
     shell();
     window.addEventListener("hashchange", render);
@@ -1832,7 +1937,7 @@
       if (nova && nova.origem === "aluno" && Date.now() - new Date(nova.criadoEm).getTime() < 60000) { toast("O aluno enviou a anamnese"); location.hash = "#/aluno/" + ma[1] + "/saude"; return; }
       if (emFormulario()) toast("Dados atualizados em outro aparelho"); else { shell(); render(); }
     };
-    S.onStatus = (s) => { const el = $("#sync"); if (!el) return; el.dataset.s = s; el.lastElementChild.textContent = { ok: "Salvo no computador", salvando: "Salvando…", erro: "Falha ao salvar, tentando de novo", offline: "Sem conexão com o servidor" }[s] || s; };
+    S.onStatus = (s) => { const el = $("#sync"); if (!el) return; el.dataset.s = s; el.children[1].textContent = { ok: S.nuvem ? "Salvo na nuvem" : "Salvo no computador", salvando: "Salvando…", erro: "Falha ao salvar, tentando de novo", offline: S.nuvem ? "Sem internet, tentando de novo" : "Sem conexão com o servidor" }[s] || s; };
   }
   iniciar();
 })();

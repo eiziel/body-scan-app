@@ -2,6 +2,8 @@
    Dois modos:
    - Servidor local (aberto pelo iniciar.bat): dados em disco, fotos em arquivo, sincronização entre aparelhos.
    - Só navegador (index.html aberto direto): JSON em localStorage, fotos em IndexedDB.
+   - Nuvem (Supabase, quando js/nuvem-config.js está preenchido): login por e-mail e senha,
+     dados de cada personal numa linha própria do banco e fotos num armazenamento privado.
    Cada medida guarda valor + método (origem), conforme o "Projeto Scanner". */
 (function () {
   "use strict";
@@ -61,6 +63,131 @@
     es.onerror = () => status("offline");
   }
 
+  /* ---------- Modo nuvem (Supabase) ---------- */
+  const NUV = { ativo: false, cli: null, user: null, perfil: null, rev: 0, enviando: false, sujo: false, timer: null, recuperar: false, erroLink: "" };
+  const COLECOES = ["alunos", "anamneses", "avaliacoes", "relatorios", "sessoes", "auditoria"];
+  const carimbo = (r) => r.atualizadoEm || r.criadoEm || r.ts || "";
+  /* Junta duas versões registro por registro (mesma regra do servidor local): vence a alteração mais nova
+     e exclusões não "ressuscitam". */
+  function mesclar(base, novo) {
+    const out = Object.assign(empty(), base);
+    const exc = new Map();
+    for (const e of [...(base.excluidos || []), ...(novo.excluidos || [])]) exc.set(e.col + ":" + e.id, e);
+    out.excluidos = [...exc.values()].slice(-5000);
+    for (const col of COLECOES) {
+      const m = new Map();
+      for (const r of base[col] || []) if (r && r.id) m.set(r.id, r);
+      for (const r of novo[col] || []) { if (!r || !r.id) continue; const at = m.get(r.id); if (!at || carimbo(r) >= carimbo(at)) m.set(r.id, r); }
+      for (const id of m.keys()) if (exc.has(col + ":" + id)) m.delete(id);
+      out[col] = [...m.values()];
+    }
+    out.auditoria.sort((a, b) => (b.ts || "").localeCompare(a.ts || "")); out.auditoria = out.auditoria.slice(0, 5000);
+    if (novo.profissional && (novo.profissional.atualizadoEm || "") >= ((base.profissional || {}).atualizadoEm || "")) out.profissional = novo.profissional;
+    return out;
+  }
+  const ERROS_NUVEM = [
+    [/invalid login credentials/i, "E-mail ou senha incorretos."],
+    [/email not confirmed/i, "Confirme o e-mail pelo link que enviamos antes de entrar."],
+    [/database error saving new user|cadastro não autorizado/i, "Este e-mail ainda não foi liberado. Peça o acesso ao administrador."],
+    [/user already registered/i, "Este e-mail já tem conta. Use Entrar ou Esqueci a senha."],
+    [/password should be at least|weak password|password is too weak/i, "A senha precisa ter pelo menos 8 caracteres, com letras e números."],
+    [/rate limit|too many/i, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo."],
+    [/same.*password|different from the old/i, "A nova senha precisa ser diferente da anterior."],
+    [/failed to fetch|network/i, "Sem conexão com a internet."],
+    [/duplicate key|already exists/i, "Este e-mail já está na lista."],
+    [/row-level security|permission denied|somente a conta master/i, "Você não tem permissão para isso."]
+  ];
+  function erroNuvem(e) {
+    const m = (e && (e.message || e.error_description || e.msg)) || String(e || "Erro");
+    for (const [re, t] of ERROS_NUVEM) if (re.test(m)) return new Error(t);
+    return new Error(m);
+  }
+  const ok = ({ data, error }) => { if (error) throw erroNuvem(error); return data; };
+  // Só liga a nuvem em endereço https (GitHub Pages): aberto pelo arquivo ou pelo iniciar.bat, o sistema segue como antes.
+  const nuvemConfig = () => { const c = window.BODYSCAN_NUVEM; return location.protocol === "https:" && c && c.url && c.chave && window.supabase && window.supabase.createClient ? c : null; };
+  const voltarPara = () => location.origin + location.pathname;
+
+  async function iniciarNuvem(c) {
+    // Links de e-mail (confirmar cadastro, trocar senha) voltam com o token no endereço depois do "#".
+    const h = location.hash;
+    NUV.recuperar = /type=recovery/.test(h);
+    const me = /error_description=([^&]+)/.exec(h); NUV.erroLink = me ? decodeURIComponent(me[1].replace(/\+/g, " ")) : "";
+    NUV.cli = window.supabase.createClient(c.url, c.chave, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit", storageKey: "bodyscan.nuvem.sessao" } });
+    NUV.ativo = true;
+    NUV.cli.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") NUV.recuperar = true; if (ev === "SIGNED_OUT" && NUV.user) location.reload(); });
+    const { data } = await NUV.cli.auth.getSession();
+    if (/access_token=|error_description=|error=/.test(h)) history.replaceState(null, "", location.pathname + "#/painel");
+    const sessao = data && data.session;
+    if (!sessao) return { modo: "nuvem", precisa: "login", erro: NUV.erroLink ? "O link expirou ou já foi usado. Peça outro." : "" };
+    NUV.user = sessao.user;
+    if (NUV.recuperar) return { modo: "nuvem", precisa: "nova-senha" };
+    NUV.perfil = ok(await NUV.cli.from("perfis").select("*").eq("id", NUV.user.id).maybeSingle());
+    if (!NUV.perfil || !NUV.perfil.ativo) return { modo: "nuvem", precisa: "bloqueado" };
+    let ws = ok(await NUV.cli.from("workspaces").select("dados,rev").eq("dono", NUV.user.id).maybeSingle());
+    if (!ws) {
+      const base = empty(); base.profissional.nome = NUV.perfil.nome || ""; base.profissional.email = NUV.perfil.email;
+      base.profissional.permissao = NUV.perfil.papel === "master" ? "administrador" : "profissional";
+      ws = ok(await NUV.cli.from("workspaces").insert({ dono: NUV.user.id, dados: base, rev: 1 }).select("dados,rev").single());
+    }
+    db = normaliza(ws.dados || empty()); NUV.rev = ws.rev || 0;
+    // Outro aparelho pode ter salvo: confere ao voltar para a tela e a cada 30 s.
+    const conferir = () => { if (!document.hidden) puxarNuvem(); };
+    document.addEventListener("visibilitychange", conferir);
+    setInterval(conferir, 30000);
+    return { modo: "nuvem", precisa: null };
+  }
+  async function puxarNuvem() {
+    if (NUV.enviando || NUV.timer) return;
+    try {
+      const r = ok(await NUV.cli.from("workspaces").select("dados,rev").eq("dono", NUV.user.id).maybeSingle());
+      if (r && r.rev > NUV.rev && !NUV.enviando && !NUV.timer) { db = normaliza(r.dados); NUV.rev = r.rev; if (SRV.onRemote) SRV.onRemote(); }
+      status("ok");
+    } catch (e) { status("offline"); }
+  }
+  async function enviarNuvem() {
+    if (NUV.enviando) { NUV.sujo = true; return; }
+    NUV.enviando = true; NUV.sujo = false; status("salvando");
+    try {
+      for (let tent = 0; tent < 3; tent++) {
+        const agora = new Date().toISOString();
+        const r = ok(await NUV.cli.from("workspaces").update({ dados: db, rev: NUV.rev + 1, atualizado_em: agora }).eq("dono", NUV.user.id).eq("rev", NUV.rev).select("rev"));
+        if (r && r.length) { NUV.rev = r[0].rev; break; }
+        // Outro aparelho salvou antes: junta as duas versões e tenta de novo.
+        const remoto = ok(await NUV.cli.from("workspaces").select("dados,rev").eq("dono", NUV.user.id).single());
+        db = normaliza(mesclar(normaliza(remoto.dados), db)); NUV.rev = remoto.rev;
+        if (SRV.onRemote) SRV.onRemote();
+      }
+      status("ok");
+    } catch (e) { console.error(e); status("erro"); setTimeout(() => { NUV.sujo = true; finalizaNuvem(); }, 5000); }
+    NUV.enviando = false; finalizaNuvem();
+  }
+  function finalizaNuvem() { if (NUV.sujo && !NUV.enviando) enviarNuvem(); }
+
+  const Nuvem = {
+    entrar: async (email, senha) => { ok(await NUV.cli.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: senha })); },
+    cadastrar: async (email, senha) => {
+      const d = ok(await NUV.cli.auth.signUp({ email: email.trim().toLowerCase(), password: senha, options: { emailRedirectTo: voltarPara() } }));
+      return { precisaConfirmar: !(d && d.session) };
+    },
+    esqueci: async (email) => { ok(await NUV.cli.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: voltarPara() })); },
+    novaSenha: async (senha) => { ok(await NUV.cli.auth.updateUser({ password: senha })); NUV.recuperar = false; },
+    sair: async () => { NUV.user = null; try { await NUV.cli.auth.signOut(); } catch (e) {} location.reload(); },
+    // Área da conta master
+    equipe: async () => {
+      const [perfis, convites] = await Promise.all([
+        NUV.cli.from("perfis").select("*").order("criado_em").then(ok),
+        NUV.cli.from("convites").select("*").order("criado_em").then(ok)
+      ]);
+      return { perfis, convites };
+    },
+    convidar: async (email, nome) => { ok(await NUV.cli.from("convites").insert({ email: email.trim().toLowerCase(), nome: (nome || "").trim() || null, criado_por: NUV.user.id })); },
+    removerConvite: async (email) => { ok(await NUV.cli.from("convites").delete().eq("email", email)); },
+    definirAtivo: async (id, ativo) => { ok(await NUV.cli.from("perfis").update({ ativo }).eq("id", id)); },
+    renomear: async (nome) => { ok(await NUV.cli.from("perfis").update({ nome }).eq("id", NUV.user.id)); NUV.perfil.nome = nome; },
+    get ativo() { return NUV.ativo; }, get perfil() { return NUV.perfil; }, get email() { return NUV.user && NUV.user.email; },
+    get master() { return !!(NUV.perfil && NUV.perfil.papel === "master"); }
+  };
+
   /* Decide o modo e prepara os dados. Devolve { modo, precisa: null | "criar-pin" | "pin" } */
   async function init() {
     if (location.protocol.startsWith("http")) {
@@ -75,6 +202,8 @@
         }
       } catch (e) { /* sem servidor: segue no modo navegador */ }
     }
+    const nc = nuvemConfig();
+    if (nc) return iniciarNuvem(nc);
     load();
     return { modo: "navegador", precisa: null };
   }
@@ -84,11 +213,12 @@
   async function info() { return SRV.ativo ? req("GET", "/api/info") : null; }
 
   function save() {
+    if (NUV.ativo) { if (!NUV.user) return; clearTimeout(NUV.timer); status("salvando"); NUV.timer = setTimeout(() => { NUV.timer = null; enviarNuvem(); }, 600); return; }
     if (SRV.ativo) { clearTimeout(SRV.timer); status("salvando"); SRV.timer = setTimeout(() => { SRV.timer = null; enviar(); }, 250); return; }
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
     catch (e) { alertQuota(); }
   }
-  window.addEventListener("beforeunload", (e) => { if (SRV.ativo && (SRV.timer || SRV.enviando)) { e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("beforeunload", (e) => { if ((SRV.ativo && (SRV.timer || SRV.enviando)) || (NUV.ativo && (NUV.timer || NUV.enviando))) { e.preventDefault(); e.returnValue = ""; } });
   function alertQuota() { console.warn("Armazenamento cheio. Exporte um backup e remova dados antigos."); }
 
   function audit(acao, entidade, id, detalhe) {
@@ -643,12 +773,28 @@
   })();
 
   const PhotosLocal = Photos;
+  const PhotosNuvem = (function () {
+    const cache = new Map();
+    const caminho = (id) => NUV.user.id + "/" + id + ".jpg";
+    const paraBlob = async (dataUrl) => (await fetch(dataUrl)).blob();
+    const paraDataUrl = (blob) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
+    const st = () => NUV.cli.storage.from("fotos");
+    return {
+      put: async (dataUrl) => { const id = uid("foto"); await PhotosNuvem.putRaw(id, dataUrl); return id; },
+      putRaw: async (id, dataUrl) => { const b = await paraBlob(dataUrl); ok(await st().upload(caminho(id), b, { contentType: b.type || "image/jpeg", upsert: true })); cache.set(id, dataUrl); },
+      get: async (id) => { if (!id) return null; if (cache.has(id)) return cache.get(id); const { data, error } = await st().download(caminho(id)); if (error || !data) return null; const v = await paraDataUrl(data); cache.set(id, v); return v; },
+      del: async (id) => { cache.delete(id); await st().remove([caminho(id)]); },
+      all: async () => { const lista = ok(await st().list(NUV.user.id, { limit: 1000 })); const out = {}; for (const f of lista || []) { const id = f.name.replace(/\.jpg$/, ""); const v = await PhotosNuvem.get(id); if (v) out[id] = v; } return out; },
+      limpar: async () => { const lista = ok(await st().list(NUV.user.id, { limit: 1000 })); if (lista && lista.length) await st().remove(lista.map((f) => NUV.user.id + "/" + f.name)); cache.clear(); }
+    };
+  })();
+  const fotosModo = () => (NUV.ativo ? PhotosNuvem : PhotosLocal);
   const PhotosAPI = {
     put: async (dataUrl) => (await req("POST", "/api/fotos", dataUrl, "text/plain")).id,
     get: async (id) => id ? "/api/fotos/" + encodeURIComponent(id) : null,
     del: async (id) => req("DELETE", "/api/fotos/" + encodeURIComponent(id)).catch(() => {})
   };
-  const PhotosProxy = { put: (v) => (SRV.ativo ? PhotosAPI : PhotosLocal).put(v), get: (v) => (SRV.ativo ? PhotosAPI : PhotosLocal).get(v), del: (v) => (SRV.ativo ? PhotosAPI : PhotosLocal).del(v), all: () => PhotosLocal.all(), putRaw: (a, b) => PhotosLocal.putRaw(a, b) };
+  const PhotosProxy = { put: (v) => (SRV.ativo ? PhotosAPI : fotosModo()).put(v), get: (v) => (SRV.ativo ? PhotosAPI : fotosModo()).get(v), del: (v) => (SRV.ativo ? PhotosAPI : fotosModo()).del(v), all: () => fotosModo().all(), putRaw: (a, b) => fotosModo().putRaw(a, b) };
 
   /* Reduz a foto para ~1000 px no maior lado antes de salvar. */
   function compress(file, max = 1000) {
@@ -671,7 +817,7 @@
   /* ---------- Backup ---------- */
   async function exportar() {
     if (SRV.ativo) return req("GET", "/api/backup").then((d) => typeof d === "string" ? d : JSON.stringify(d));
-    const fotos = await Photos.all();
+    const fotos = await fotosModo().all();
     return JSON.stringify({ app: "Body Scan", exportadoEm: new Date().toISOString(), db, fotos });
   }
   async function importar(text) {
@@ -679,7 +825,7 @@
     if (!data.db || !Array.isArray(data.db.alunos)) throw new Error("Arquivo não reconhecido");
     if (SRV.ativo) { const r = await req("POST", "/api/restore", text); db = normaliza(r); SRV.rev = r.rev; audit("Importação", "Backup", null, `${db.alunos.length} alunos`); save(); return; }
     db = data.db; for (const k of Object.keys(empty())) if (!(k in db)) db[k] = empty()[k];
-    for (const [id, v] of Object.entries(data.fotos || {})) await Photos.putRaw(id, v);
+    for (const [id, v] of Object.entries(data.fotos || {})) await fotosModo().putRaw(id, v);
     audit("Importação", "Backup", null, `${db.alunos.length} alunos`); save();
   }
 
@@ -758,8 +904,8 @@
   window.Store = {
     get db() { return db; }, save, audit, uid, today, upsert, remove, removeAluno, Q, Photos: PhotosProxy, compress,
     exportar, importar, demo,
-    reset: async () => { if (SRV.ativo) { const r = await req("POST", "/api/workspace/reset", {}); db = normaliza(r); SRV.rev = r.rev; return; } db = empty(); save(); try { await PhotosLocal.limpar(); } catch (e) {} try { Object.keys(localStorage).filter((k) => k.startsWith("bodyscan.sessao.")).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
-    init, entrar, trocarPin, sair, info, get servidor() { return SRV.ativo; }, get statusSync() { return SRV.status; },
+    reset: async () => { if (SRV.ativo) { const r = await req("POST", "/api/workspace/reset", {}); db = normaliza(r); SRV.rev = r.rev; return; } const prof = db.profissional; db = empty(); if (NUV.ativo) db.profissional = prof; save(); try { await fotosModo().limpar(); } catch (e) {} try { Object.keys(localStorage).filter((k) => k.startsWith("bodyscan.sessao.")).forEach((k) => localStorage.removeItem(k)); } catch (e) {} },
+    init, entrar, trocarPin, sair, info, get servidor() { return SRV.ativo; }, Nuvem, get nuvem() { return NUV.ativo; }, get statusSync() { return SRV.status; },
     set onRemote(f) { SRV.onRemote = f; }, set onStatus(f) { SRV.onStatus = f; },
     OBJETIVOS, PERIMETROS, METODOS, DOBRAS, BIO, POSTURAL, GRAUS, CORRETIVOS, TIPOS_EX, ANAMNESE, PARQ, REGIOES, PROTOCOLOS, ROTULOS, GRUPOS,
     idade, metricas, navy, direcao, classe, alertas, classificaIMC, classificaGordura, pollock7, gorduraDobras, n,

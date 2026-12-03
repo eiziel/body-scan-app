@@ -1083,3 +1083,11 @@ html.cam-aberta, html.cam-aberta body { overflow: hidden; }
   .cam-poses li { padding: 5px 9px; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .cam.contando .cam-count { animation: none; } }
+
+/* ===================== Acesso na nuvem ===================== */
+.gate-card.gate-login input { font-family: var(--font); font-size: 16px; letter-spacing: 0; text-align: left; }
+.gate-aviso { padding: 12px 14px; border-radius: var(--r); border: 1px solid rgb(var(--cyan-rgb) / .3); background: var(--neutral-soft); color: var(--ink-2); font-size: 14px; }
+.gate-links { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; font-size: 14px; }
+.gate-links:empty { display: none; }
+.gate-links a { color: var(--accent); text-underline-offset: 3px; padding: 6px 0; }
+.side-sair { margin-top: 10px; width: 100%; justify-content: center; }
