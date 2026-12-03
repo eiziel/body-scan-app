@@ -1098,3 +1098,9 @@ html.cam-aberta, html.cam-aberta body { overflow: hidden; }
 .conv-acoes { gap: 6px; }
 .eq-edit { width: 100%; display: flex; flex-direction: column; gap: 10px; }
 .eq-edit .field small { display: block; margin-top: 4px; font-size: 12px; }
+.visao { margin: 14px 12px 0; display: flex; flex-direction: column; gap: 6px; }
+.visao label { font: 500 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.visao select { width: 100%; }
+.visao-aviso { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; padding: 12px 14px; border-radius: var(--r); border: 1px solid rgb(var(--cyan-rgb) / .35); background: var(--neutral-soft); color: var(--ink-2); font-size: 14px; }
+.visao-aviso svg { width: 18px; height: 18px; flex: none; color: var(--cyan); margin-top: 2px; }
+.prof-tag { font-size: 11px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; font-weight: 500; }

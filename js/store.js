@@ -64,7 +64,7 @@
   }
 
   /* ---------- Modo nuvem (Supabase) ---------- */
-  const NUV = { ativo: false, cli: null, user: null, perfil: null, rev: 0, enviando: false, sujo: false, timer: null, recuperar: false, erroLink: "" };
+  const NUV = { visao: "meu", proprio: null, donos: [], onSoLeitura: null, ativo: false, cli: null, user: null, perfil: null, rev: 0, enviando: false, sujo: false, timer: null, recuperar: false, erroLink: "" };
   const COLECOES = ["alunos", "anamneses", "avaliacoes", "relatorios", "sessoes", "auditoria"];
   const carimbo = (r) => r.atualizadoEm || r.criadoEm || r.ts || "";
   /* Junta duas versões registro por registro (mesma regra do servidor local): vence a alteração mais nova
@@ -137,7 +137,7 @@
     return { modo: "nuvem", precisa: null };
   }
   async function puxarNuvem() {
-    if (NUV.enviando || NUV.timer) return;
+    if (NUV.enviando || NUV.timer || NUV.visao !== "meu") return;
     try {
       const r = ok(await NUV.cli.from("workspaces").select("dados,rev").eq("dono", NUV.user.id).maybeSingle());
       if (r && r.rev > NUV.rev && !NUV.enviando && !NUV.timer) { db = normaliza(r.dados); NUV.rev = r.rev; if (SRV.onRemote) SRV.onRemote(); }
@@ -197,7 +197,26 @@
     definirAtivo: async (id, ativo) => { ok(await NUV.cli.from("perfis").update({ ativo }).eq("id", id)); },
     renomear: async (nome) => { ok(await NUV.cli.from("perfis").update({ nome }).eq("id", NUV.user.id)); NUV.perfil.nome = nome; },
     get ativo() { return NUV.ativo; }, get perfil() { return NUV.perfil; }, get email() { return NUV.user && NUV.user.email; },
-    get master() { return !!(NUV.perfil && NUV.perfil.papel === "master"); }
+    get master() { return !!(NUV.perfil && NUV.perfil.papel === "master"); },
+    get visao() { return NUV.visao; }, set onSoLeitura(f) { NUV.onSoLeitura = f; },
+    // Visão da master: "meu" (os próprios alunos, editável), "todos" ou o id de um profissional (só leitura).
+    mudarVisao: async (v) => {
+      if (!NUV.proprio) NUV.proprio = db;
+      if (v === "meu") { db = NUV.proprio; NUV.visao = "meu"; NUV.proprio = null; puxarNuvem(); return; }
+      if (NUV.timer || NUV.enviando) { clearTimeout(NUV.timer); NUV.timer = null; await enviarNuvem(); }
+      const [wss, perfis] = await Promise.all([NUV.cli.from("workspaces").select("dono,dados").then(ok), NUV.cli.from("perfis").select("id,nome,email").then(ok)]);
+      const nomeDe = new Map(perfis.map((p) => [p.id, p.id === NUV.user.id ? (p.nome || "Você") + " (você)" : p.nome || p.email]));
+      NUV.donos = wss.map((w) => w.dono);
+      const junto = empty(); junto.profissional = Object.assign({}, (NUV.proprio || db).profissional);
+      for (const w of wss) {
+        if (v !== "todos" && w.dono !== v) continue;
+        const d = normaliza(w.dados || empty()), prof = nomeDe.get(w.dono) || "Profissional";
+        for (const col of COLECOES) for (const r of d[col] || []) junto[col].push(col === "alunos" ? Object.assign({}, r, { _dono: w.dono, _prof: prof }) : r);
+      }
+      junto.auditoria.sort((a, b) => (b.ts || "").localeCompare(a.ts || ""));
+      db = junto; NUV.visao = v;
+    },
+    profissionais: async () => ok(await NUV.cli.from("perfis").select("id,nome,email,papel,ativo").order("criado_em"))
   };
 
   /* Decide o modo e prepara os dados. Devolve { modo, precisa: null | "criar-pin" | "pin" } */
@@ -225,6 +244,7 @@
   async function info() { return SRV.ativo ? req("GET", "/api/info") : null; }
 
   function save() {
+    if (NUV.ativo && NUV.visao !== "meu") { if (NUV.onSoLeitura) NUV.onSoLeitura(); return; }
     if (NUV.ativo) { if (!NUV.user) return; clearTimeout(NUV.timer); status("salvando"); NUV.timer = setTimeout(() => { NUV.timer = null; enviarNuvem(); }, 600); return; }
     if (SRV.ativo) { clearTimeout(SRV.timer); status("salvando"); SRV.timer = setTimeout(() => { SRV.timer = null; enviar(); }, 250); return; }
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -787,14 +807,20 @@
   const PhotosLocal = Photos;
   const PhotosNuvem = (function () {
     const cache = new Map();
-    const caminho = (id) => NUV.user.id + "/" + id + ".jpg";
+    const caminho = (id, dono) => (dono || NUV.user.id) + "/" + id + ".jpg";
     const paraBlob = async (dataUrl) => (await fetch(dataUrl)).blob();
     const paraDataUrl = (blob) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsDataURL(blob); });
     const st = () => NUV.cli.storage.from("fotos");
     return {
       put: async (dataUrl) => { const id = uid("foto"); await PhotosNuvem.putRaw(id, dataUrl); return id; },
       putRaw: async (id, dataUrl) => { const b = await paraBlob(dataUrl); ok(await st().upload(caminho(id), b, { contentType: b.type || "image/jpeg", upsert: true })); cache.set(id, dataUrl); },
-      get: async (id) => { if (!id) return null; if (cache.has(id)) return cache.get(id); const { data, error } = await st().download(caminho(id)); if (error || !data) return null; const v = await paraDataUrl(data); cache.set(id, v); return v; },
+      get: async (id) => {
+        if (!id) return null; if (cache.has(id)) return cache.get(id);
+        // Na visão geral da master a foto pode estar na pasta de outro profissional.
+        const donos = NUV.visao === "meu" ? [NUV.user.id] : [NUV.user.id, ...NUV.donos.filter((d) => d !== NUV.user.id)];
+        for (const dono of donos) { const { data, error } = await st().download(caminho(id, dono)); if (!error && data) { const v = await paraDataUrl(data); cache.set(id, v); return v; } }
+        return null;
+      },
       del: async (id) => { cache.delete(id); await st().remove([caminho(id)]); },
       all: async () => { const lista = ok(await st().list(NUV.user.id, { limit: 1000 })); const out = {}; for (const f of lista || []) { const id = f.name.replace(/\.jpg$/, ""); const v = await PhotosNuvem.get(id); if (v) out[id] = v; } return out; },
       limpar: async () => { const lista = ok(await st().list(NUV.user.id, { limit: 1000 })); if (lista && lista.length) await st().remove(lista.map((f) => NUV.user.id + "/" + f.name)); cache.clear(); }

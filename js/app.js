@@ -83,6 +83,7 @@
             <a href="#/auditoria" data-nav="auditoria">${ic("log")}Auditoria</a>
             <a href="#/config" data-nav="config">${ic("config")}Configurações</a>
           </nav>
+          ${S.nuvem && S.Nuvem.master ? `<div class="visao"><label for="visaoSel">Mostrar alunos de</label><select id="visaoSel"><option value="meu">Meus alunos</option><option value="todos">Todos os profissionais</option></select></div>` : ""}
           <div class="side-foot"><strong>${esc(prof.nome || "Profissional")}</strong>${esc(prof.registro || "Registro não informado")}
             <div class="sync" id="sync" role="status" aria-live="polite">${S.servidor ? '<span class="dot"></span><span>Salvo no computador</span>' : S.nuvem ? '<span class="dot"></span><span>Salvo na nuvem</span>' : '<span class="dot"></span><span>Só neste navegador</span>'}</div>${S.nuvem ? `<button type="button" class="btn btn-ghost btn-sm side-sair" id="sairNuvem">${ic("sair")}Sair</button>` : ""}</div>
         </aside>
@@ -94,6 +95,20 @@
           <main id="conteudo" class="page" tabindex="-1"></main>
         </div>
       </div>`;
+    const vs = $("#visaoSel");
+    if (vs) {
+      const atual = S.Nuvem.visao;
+      S.Nuvem.profissionais().then((ps) => {
+        ps.filter((p) => p.papel !== "master").forEach((p) => { const o = document.createElement("option"); o.value = p.id; o.textContent = (p.nome || p.email) + (p.ativo ? "" : " (desativado)"); vs.appendChild(o); });
+        vs.value = atual;
+      }).catch(() => {});
+      vs.value = atual;
+      vs.addEventListener("change", async () => {
+        vs.disabled = true;
+        try { await S.Nuvem.mudarVisao(vs.value); } catch (err) { toast(err.message); }
+        shell(); if (/^#\/(aluno|avaliacao|relatorio)\//.test(location.hash)) location.hash = "#/alunos"; else render();
+      });
+    }
     const sn = $("#sairNuvem"); if (sn) sn.addEventListener("click", async () => { sn.disabled = true; await S.Nuvem.sair(); location.reload(); });
     $("#menuBtn").addEventListener("click", (e) => {
       const open = $("#side").classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", open);
@@ -134,12 +149,14 @@
       case "equipe": view = S.nuvem && S.Nuvem.master ? Equipe() : NaoEncontrado(); break;
       default: view = NaoEncontrado();
     }
-    main.innerHTML = `<div class="view-enter">${view.html}</div>`;
+    const soLeitura = S.nuvem && S.Nuvem.visao !== "meu" && parts[0] !== "equipe";
+    main.innerHTML = `${soLeitura ? `<div class="visao-aviso" role="status">${ic("info")}<span><b>Visão geral, só leitura.</b> Você está vendo os alunos ${S.Nuvem.visao === "todos" ? "de todos os profissionais" : "de outro profissional"}. Para cadastrar ou editar, escolha <b>Meus alunos</b> no menu.</span></div>` : ""}<div class="view-enter">${view.html}</div>`;
     document.title = (view.title ? view.title + " · " : "") + "Body Scan";
     if (view.mount) view.mount(main);
     window.scrollTo(0, 0);
   }
 
+  const profTag = (a) => (a && a._prof ? ` <span class="tag prof-tag" title="Profissional responsável">${esc(a._prof)}</span>` : "");
   const NaoEncontrado = () => ({ title: "Não encontrado", html: `<div class="card empty">${ic("info")}<h2>Registro não encontrado</h2><p>Ele pode ter sido excluído.</p><a class="btn" href="#/painel">Voltar ao painel</a></div>` });
 
   /* ---------- Painel ---------- */
@@ -350,7 +367,7 @@
             return `<li class="cc-item ${cls}" ${vis ? "" : "hidden"}><details>
               <summary>
                 <span class="avatar">${iniciais(t.aluno.nome)}</span>
-                <span class="cc-who"><b>${esc(t.aluno.nome)}</b><small>${esc(S.OBJETIVOS[t.aluno.objetivo] || "")} · ${t.ult ? "avaliado em " + dataBR(t.ult.data) : "sem avaliação"}</small>
+                <span class="cc-who"><b>${esc(t.aluno.nome)}</b>${profTag(t.aluno)}<small>${esc(S.OBJETIVOS[t.aluno.objetivo] || "")} · ${t.ult ? "avaliado em " + dataBR(t.ult.data) : "sem avaliação"}</small>
                   <span class="cc-mots">${tops.map((m) => `<span class="tag ${m.nivel}">${esc(m.m)}</span>`).join("")}${t.motivos.length > 2 ? `<span class="tag">+${t.motivos.length - 2}</span>` : ""}${!t.motivos.length ? `<span class="tag good">${ic("check")}Tudo em dia</span>` : ""}</span></span>
                 <span class="cc-score" title="Pontuação de prioridade"><span class="tag ${cls}">${rot}</span><span class="cc-bar"><i style="width:${Math.max(4, t.score)}%"></i></span></span>
               </summary>
@@ -780,7 +797,7 @@
       const pen = avs[avs.length - 2] ? S.metricas(avs[avs.length - 2], a) : null;
       const d = (k) => pen && m[k] && pen[k] ? deltaChip(k, a.objetivo, +(m[k].v - pen[k].v).toFixed(2)) : "";
       return `<tr class="row-link" data-href="#/aluno/${a.id}">
-        <td><a class="person" href="#/aluno/${a.id}" style="text-decoration:none"><span class="avatar">${iniciais(a.nome)}</span><span><div class="person-name">${esc(a.nome)}</div><div class="person-sub">${S.idade(a.nasc) ?? "—"} anos · ${a.modalidade || "Presencial"}</div></span></a></td>
+        <td><a class="person" href="#/aluno/${a.id}" style="text-decoration:none"><span class="avatar">${iniciais(a.nome)}</span><span><div class="person-name">${esc(a.nome)}${profTag(a)}</div><div class="person-sub">${S.idade(a.nasc) ?? "—"} anos · ${a.modalidade || "Presencial"}</div></span></a></td>
         <td><span class="tag accent">${esc(S.OBJETIVOS[a.objetivo] || "—")}</span></td>
         <td class="mono">${ult ? dataBR(ult.data) : "—"}</td>
         <td class="num mono">${m.peso ? fmt(m.peso.v) : "—"} ${d("peso")}</td>
@@ -1569,7 +1586,7 @@
 
     const head = `
       <header class="page-head">
-        <div class="person"><span class="avatar lg">${iniciais(a.nome)}</span><div><p class="eyebrow" style="margin:0 0 4px">${esc(S.OBJETIVOS[a.objetivo] || "")} · ${esc(a.modalidade || "Presencial")}</p><h1>${esc(a.nome)}</h1>
+        <div class="person"><span class="avatar lg">${iniciais(a.nome)}</span><div><p class="eyebrow" style="margin:0 0 4px">${a._prof ? esc(a._prof) + " · " : ""}${esc(S.OBJETIVOS[a.objetivo] || "")} · ${esc(a.modalidade || "Presencial")}</p><h1>${esc(a.nome)}</h1>
         <p class="muted small" style="margin:4px 0 0">${S.idade(a.nasc) ?? "—"} anos · ${a.sexo === "F" ? "Feminino" : "Masculino"} · ${avs.length} avaliações${ult ? " · última em " + dataBR(ult.data) : ""}</p></div></div>
         <div class="btn-row">${ult ? `<a class="btn" href="#/relatorio/${ult.id}">${ic("print")}Relatório</a>` : ""}<a class="btn" href="#/aluno/${a.id}/sessao">${ic("play")}${emSessao ? "Continuar sessão" : "Sessão ao vivo"}</a><a class="btn btn-primary" href="#/aluno/${a.id}/avaliar">${ic("scan")}Nova avaliação</a></div>
       </header>
@@ -1984,6 +2001,7 @@
       if (nova && nova.origem === "aluno" && Date.now() - new Date(nova.criadoEm).getTime() < 60000) { toast("O aluno enviou a anamnese"); location.hash = "#/aluno/" + ma[1] + "/saude"; return; }
       if (emFormulario()) toast("Dados atualizados em outro aparelho"); else { shell(); render(); }
     };
+    if (S.nuvem) S.Nuvem.onSoLeitura = () => toast("Visão geral é só leitura. Escolha Meus alunos no menu para editar.");
     S.onStatus = (s) => { const el = $("#sync"); if (!el) return; el.dataset.s = s; el.children[1].textContent = { ok: S.nuvem ? "Salvo na nuvem" : "Salvo no computador", salvando: "Salvando…", erro: "Falha ao salvar, tentando de novo", offline: S.nuvem ? "Sem internet, tentando de novo" : "Sem conexão com o servidor" }[s] || s; };
   }
   iniciar();
