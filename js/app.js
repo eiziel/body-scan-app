@@ -1868,24 +1868,37 @@
   }
 
   /* ---------- Equipe (só a conta master): liberar e desativar personais ---------- */
+  // Telefone brasileiro só com números, com o 55 na frente (formato do wa.me).
+  function foneWa(t) { let d = String(t || "").replace(/\D/g, ""); if (d.startsWith("0")) d = d.replace(/^0+/, ""); if (d.length === 10 || d.length === 11) d = "55" + d; return d.length >= 12 && d.length <= 13 ? d : ""; }
+  function foneBR(t) { const d = foneWa(t).replace(/^55/, ""); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : String(t || ""); }
+  function msgConvite(c) {
+    const site = location.origin + location.pathname;
+    return `Olá${c.nome ? ", " + c.nome.split(" ")[0] : ""}! Liberei o seu acesso ao Body Scan.\n\n1. Abra ${site}\n2. Toque em "Primeiro acesso"\n3. Use o e-mail ${c.email} e crie a sua senha\n4. Confirme pelo link que chega no seu e-mail (veja também o spam)\n\nDepois é só entrar com e-mail e senha.`;
+  }
+  const linksConvite = (c) => {
+    const wa = foneWa(c.telefone), msg = msgConvite(c);
+    return `${wa ? `<a class="btn btn-sm btn-wa" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ic("send")}WhatsApp</a>` : ""}<a class="btn btn-sm" href="mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent("Seu acesso ao Body Scan")}&body=${encodeURIComponent(msg)}">${ic("send")}E-mail</a>`;
+  };
   function Equipe() {
     return { title: "Equipe", html: `
       <header class="page-head"><div><p class="eyebrow">Conta master</p><h1>Equipe</h1><p class="lead">Libere o e-mail de cada personal. Ele entra em <b>Primeiro acesso</b>, cria a própria senha e passa a ver só os alunos dele.</p></div></header>
       <div class="grid g-2">
         <form class="card" id="fconv" novalidate><h2 style="margin-bottom:16px">Liberar personal</h2><div class="fields wide">
           <div class="field"><label for="cn">Nome</label><input type="text" id="cn" autocomplete="off"></div>
-          <div class="field"><label for="ce">E-mail</label><input type="email" id="ce" inputmode="email" autocomplete="off" required></div></div>
+          <div class="field"><label for="ce">E-mail</label><input type="email" id="ce" inputmode="email" autocomplete="off" required></div>
+          <div class="field"><label for="ct">Telefone (WhatsApp)</label><input type="tel" id="ct" inputmode="tel" autocomplete="off" placeholder="(11) 98765-4321"></div></div>
           <p class="field-error" id="cerr" role="alert"></p>
           <div class="btn-row" style="margin-top:12px"><button class="btn btn-primary" type="submit">${ic("plus")}Liberar acesso</button></div>
-          <p class="muted small" style="margin:14px 0 0">Depois, mande para o personal o endereço do sistema e diga para tocar em <b>Primeiro acesso</b> com este e-mail.</p></form>
+          <div id="convPronto" class="conv-pronto" hidden role="status"></div>
+          <p class="muted small" style="margin:14px 0 0">Ao liberar, os botões de WhatsApp e e-mail abrem a mensagem pronta com o endereço e o passo a passo. É só tocar em enviar.</p></form>
         <div class="card" id="eqConv"><h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2><p class="muted">Carregando…</p></div>
         <div class="card" id="eqPerf" style="grid-column:1/-1"><h2 style="margin-bottom:8px">Contas</h2><p class="muted">Carregando…</p></div>
       </div>`,
       mount: (root) => {
         const carregar = async () => {
           let d; try { d = await S.Nuvem.equipe(); } catch (err) { $("#eqPerf", root).innerHTML = `<h2>Contas</h2><p class="field-error">${esc(err.message)}</p>`; return; }
-          $("#eqConv", root).innerHTML = `<h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2>${d.convites.length ? `<div class="list">${d.convites.map((c) => `<div class="list-item"><span><b>${esc(c.nome || c.email)}</b><br><span class="muted small">${esc(c.email)}</span></span><button type="button" class="btn btn-ghost btn-sm" data-rm="${esc(c.email)}">${ic("trash")}Cancelar</button></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">Nenhum e-mail aguardando.</p>'}`;
-          $("#eqPerf", root).innerHTML = `<h2 style="margin-bottom:8px">Contas</h2><div class="list">${d.perfis.map((p) => `<div class="list-item"><span><b>${esc(p.nome || p.email)}</b> <span class="tag ${p.papel === "master" ? "accent" : ""}">${p.papel === "master" ? "Master" : "Personal"}</span> ${p.ativo ? "" : '<span class="tag bad">Desativado</span>'}<br><span class="muted small">${esc(p.email)}</span></span>${p.papel === "master" ? "" : `<button type="button" class="btn ${p.ativo ? "btn-ghost" : ""} btn-sm" data-at="${esc(p.id)}" data-v="${p.ativo ? "0" : "1"}">${p.ativo ? "Desativar" : "Reativar"}</button>`}</div>`).join("")}</div>`;
+          $("#eqConv", root).innerHTML = `<h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2>${d.convites.length ? `<div class="list">${d.convites.map((c) => `<div class="list-item conv-item"><span><b>${esc(c.nome || c.email)}</b><br><span class="muted small">${esc(c.email)}${c.telefone ? " · " + esc(foneBR(c.telefone)) : ""}</span></span><span class="btn-row conv-acoes">${linksConvite(c)}<button type="button" class="btn btn-ghost btn-sm" data-rm="${esc(c.email)}">${ic("trash")}Cancelar</button></span></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">Nenhum e-mail aguardando.</p>'}`;
+          $("#eqPerf", root).innerHTML = `<h2 style="margin-bottom:8px">Contas</h2><div class="list">${d.perfis.map((p) => `<div class="list-item"><span><b>${esc(p.nome || p.email)}</b> <span class="tag ${p.papel === "master" ? "accent" : ""}">${p.papel === "master" ? "Master" : "Personal"}</span> ${p.ativo ? "" : '<span class="tag bad">Desativado</span>'}<br><span class="muted small">${esc(p.email)}${p.telefone ? " · " + esc(foneBR(p.telefone)) : ""}</span></span>${p.papel === "master" ? "" : `<button type="button" class="btn ${p.ativo ? "btn-ghost" : ""} btn-sm" data-at="${esc(p.id)}" data-v="${p.ativo ? "0" : "1"}">${p.ativo ? "Desativar" : "Reativar"}</button>`}</div>`).join("")}</div>`;
           $$("[data-rm]", root).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; try { await S.Nuvem.removerConvite(b.dataset.rm); toast("Liberação cancelada"); } catch (err) { toast(err.message); } carregar(); }));
           $$("[data-at]", root).forEach((b) => b.addEventListener("click", async () => {
             const ativar = b.dataset.v === "1";
@@ -1894,9 +1907,15 @@
           }));
         };
         $("#fconv", root).addEventListener("submit", async (e) => {
-          e.preventDefault(); const em = $("#ce").value.trim(), nm = $("#cn").value.trim(), er = $("#cerr");
+          e.preventDefault(); const em = $("#ce").value.trim(), nm = $("#cn").value.trim(), tl = $("#ct").value.trim(), er = $("#cerr");
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite um e-mail válido."; return; }
-          try { await S.Nuvem.convidar(em, nm); er.textContent = ""; e.target.reset(); toast("Acesso liberado para " + em); S.audit("Liberação", "Equipe", null, em); S.save(); carregar(); } catch (err) { er.textContent = err.message; }
+          const wa = foneWa(tl); if (tl && !wa) { er.textContent = "Telefone inválido. Use DDD e número, por exemplo (11) 98765-4321."; return; }
+          try {
+            await S.Nuvem.convidar(em, nm, wa); er.textContent = ""; e.target.reset();
+            const c = { email: em.toLowerCase(), nome: nm, telefone: wa }, pr = $("#convPronto", root);
+            pr.hidden = false; pr.innerHTML = `<b>Acesso liberado para ${esc(nm || em)}.</b> Agora envie o aviso:<span class="btn-row" style="margin-top:10px">${linksConvite(c)}</span>`;
+            S.audit("Liberação", "Equipe", null, em); S.save(); carregar();
+          } catch (err) { er.textContent = err.message; }
         });
         carregar();
       } };

@@ -180,7 +180,11 @@
       ]);
       return { perfis, convites };
     },
-    convidar: async (email, nome) => { ok(await NUV.cli.from("convites").insert({ email: email.trim().toLowerCase(), nome: (nome || "").trim() || null, criado_por: NUV.user.id })); },
+    convidar: async (email, nome, telefone) => {
+      const r = await NUV.cli.from("convites").insert({ email: email.trim().toLowerCase(), nome: (nome || "").trim() || null, telefone: telefone || null, criado_por: NUV.user.id });
+      if (r.error && /telefone/i.test(r.error.message || "")) throw new Error("Falta atualizar o banco: rode de novo o arquivo supabase.sql no SQL Editor do Supabase.");
+      ok(r);
+    },
     removerConvite: async (email) => { ok(await NUV.cli.from("convites").delete().eq("email", email)); },
     definirAtivo: async (id, ativo) => { ok(await NUV.cli.from("perfis").update({ ativo }).eq("id", id)); },
     renomear: async (nome) => { ok(await NUV.cli.from("perfis").update({ nome }).eq("id", NUV.user.id)); NUV.perfil.nome = nome; },

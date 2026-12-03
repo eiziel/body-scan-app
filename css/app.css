@@ -1091,3 +1091,8 @@ html.cam-aberta, html.cam-aberta body { overflow: hidden; }
 .gate-links:empty { display: none; }
 .gate-links a { color: var(--accent); text-underline-offset: 3px; padding: 6px 0; }
 .side-sair { margin-top: 10px; width: 100%; justify-content: center; }
+.conv-pronto { margin-top: 14px; padding: 14px; border-radius: var(--r); background: var(--good-soft); color: var(--ink); font-size: 14px; }
+.conv-pronto[hidden] { display: none; }
+.btn-wa { border-color: rgba(37, 211, 102, .45); color: #4ade80; }
+.conv-item { flex-wrap: wrap; }
+.conv-acoes { gap: 6px; }
