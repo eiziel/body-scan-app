@@ -1983,6 +1983,26 @@
     });
   }
 
+  /* Olho para mostrar ou esconder a senha em qualquer campo de senha (login, primeiro acesso, nova senha, PIN). */
+  const OLHO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+  const OLHO_X = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-2.8 3.7M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.8 9.8 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="M3 3l18 18"/></svg>';
+  function olhosSenha(raiz) {
+    $$('input[type="password"]:not([data-olho])', raiz || document).forEach((inp) => {
+      inp.dataset.olho = "1";
+      const w = document.createElement("span"); w.className = "senha-wrap";
+      inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+      const b = document.createElement("button"); b.type = "button"; b.className = "senha-olho";
+      b.setAttribute("aria-label", "Mostrar senha"); b.setAttribute("aria-pressed", "false"); b.innerHTML = OLHO;
+      b.addEventListener("click", () => {
+        const ver = inp.type === "password"; inp.type = ver ? "text" : "password";
+        b.setAttribute("aria-pressed", String(ver)); b.setAttribute("aria-label", ver ? "Esconder senha" : "Mostrar senha");
+        b.innerHTML = ver ? OLHO_X : OLHO; inp.focus();
+      });
+      w.appendChild(b);
+    });
+  }
+  new MutationObserver(() => olhosSenha()).observe(document.documentElement, { childList: true, subtree: true });
+
   const emFormulario = () => /\/(avaliar|editar|anamnese|novo|sessao)$/.test(location.hash) || /^#\/avaliacao\//.test(location.hash);
   async function iniciar() {
     let st;

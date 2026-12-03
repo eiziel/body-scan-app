@@ -1104,3 +1104,9 @@ html.cam-aberta, html.cam-aberta body { overflow: hidden; }
 .visao-aviso { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 16px; padding: 12px 14px; border-radius: var(--r); border: 1px solid rgb(var(--cyan-rgb) / .35); background: var(--neutral-soft); color: var(--ink-2); font-size: 14px; }
 .visao-aviso svg { width: 18px; height: 18px; flex: none; color: var(--cyan); margin-top: 2px; }
 .prof-tag { font-size: 11px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; font-weight: 500; }
+.senha-wrap { position: relative; display: block; width: 100%; }
+.senha-wrap > input { width: 100%; padding-right: 48px; }
+.senha-olho { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }
+.senha-olho:hover, .senha-olho[aria-pressed="true"] { color: var(--accent); }
+.senha-olho:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.senha-olho svg { width: 20px; height: 20px; }
