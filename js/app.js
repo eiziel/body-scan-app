@@ -1927,6 +1927,8 @@
     try { st = await S.init(); } catch (e) { st = { precisa: null }; }
     if (st.modo === "nuvem" && st.precisa) return telaNuvem(st.precisa, st.erro);
     if (st.precisa) return telaPin(st.precisa === "criar-pin");
+    // Conta master na nuvem começa pela Equipe, onde cria os acessos dos personais.
+    if (S.nuvem && S.Nuvem.master && /^#?\/?(painel)?$/.test(location.hash)) history.replaceState(null, "", location.pathname + "#/equipe");
     shell();
     window.addEventListener("hashchange", render);
     render();
