@@ -1897,8 +1897,34 @@
       mount: (root) => {
         const carregar = async () => {
           let d; try { d = await S.Nuvem.equipe(); } catch (err) { $("#eqPerf", root).innerHTML = `<h2>Contas</h2><p class="field-error">${esc(err.message)}</p>`; return; }
-          $("#eqConv", root).innerHTML = `<h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2>${d.convites.length ? `<div class="list">${d.convites.map((c) => `<div class="list-item conv-item"><span><b>${esc(c.nome || c.email)}</b><br><span class="muted small">${esc(c.email)}${c.telefone ? " · " + esc(foneBR(c.telefone)) : ""}</span></span><span class="btn-row conv-acoes">${linksConvite(c)}<button type="button" class="btn btn-ghost btn-sm" data-rm="${esc(c.email)}">${ic("trash")}Cancelar</button></span></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">Nenhum e-mail aguardando.</p>'}`;
-          $("#eqPerf", root).innerHTML = `<h2 style="margin-bottom:8px">Contas</h2><div class="list">${d.perfis.map((p) => `<div class="list-item"><span><b>${esc(p.nome || p.email)}</b> <span class="tag ${p.papel === "master" ? "accent" : ""}">${p.papel === "master" ? "Master" : "Personal"}</span> ${p.ativo ? "" : '<span class="tag bad">Desativado</span>'}<br><span class="muted small">${esc(p.email)}${p.telefone ? " · " + esc(foneBR(p.telefone)) : ""}</span></span>${p.papel === "master" ? "" : `<button type="button" class="btn ${p.ativo ? "btn-ghost" : ""} btn-sm" data-at="${esc(p.id)}" data-v="${p.ativo ? "0" : "1"}">${p.ativo ? "Desativar" : "Reativar"}</button>`}</div>`).join("")}</div>`;
+          $("#eqConv", root).innerHTML = `<h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2>${d.convites.length ? `<div class="list">${d.convites.map((c) => `<div class="list-item conv-item"><span><b>${esc(c.nome || c.email)}</b><br><span class="muted small">${esc(c.email)}${c.telefone ? " · " + esc(foneBR(c.telefone)) : ""}</span></span><span class="btn-row conv-acoes">${linksConvite(c)}<button type="button" class="btn btn-ghost btn-sm" data-ed-c="${esc(c.email)}">${ic("edit")}Editar</button><button type="button" class="btn btn-ghost btn-sm" data-rm="${esc(c.email)}">${ic("trash")}Cancelar</button></span></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">Nenhum e-mail aguardando.</p>'}`;
+          $("#eqPerf", root).innerHTML = `<h2 style="margin-bottom:8px">Contas</h2><div class="list">${d.perfis.map((p) => `<div class="list-item conv-item"><span><b>${esc(p.nome || p.email)}</b> <span class="tag ${p.papel === "master" ? "accent" : ""}">${p.papel === "master" ? "Master" : "Personal"}</span> ${p.ativo ? "" : '<span class="tag bad">Desativado</span>'}<br><span class="muted small">${esc(p.email)}${p.telefone ? " · " + esc(foneBR(p.telefone)) : ""}</span></span><span class="btn-row conv-acoes"><button type="button" class="btn btn-ghost btn-sm" data-ed-p="${esc(p.id)}">${ic("edit")}Editar</button>${p.papel === "master" ? "" : `<button type="button" class="btn ${p.ativo ? "btn-ghost" : ""} btn-sm" data-at="${esc(p.id)}" data-v="${p.ativo ? "0" : "1"}">${p.ativo ? "Desativar" : "Reativar"}</button>`}</span></div>`).join("")}</div>`;
+          // Edição no próprio item: convite (nome, e-mail, telefone) ou conta (nome e telefone; o e-mail é o login)
+          const editar = (item, reg, conta) => {
+            item.innerHTML = `<form class="eq-edit" novalidate><div class="fields">
+              <div class="field"><label>Nome</label><input type="text" name="nome" value="${esc(reg.nome || "")}"></div>
+              <div class="field"><label>E-mail</label><input type="email" name="email" inputmode="email" value="${esc(reg.email)}" ${conta ? "disabled" : ""}>${conta ? '<small class="muted">O e-mail é o login. Para trocar, cancele esta conta e libere o e-mail novo.</small>' : ""}</div>
+              <div class="field"><label>Telefone (WhatsApp)</label><input type="tel" name="telefone" inputmode="tel" value="${esc(reg.telefone ? foneBR(reg.telefone) : "")}" placeholder="(11) 98765-4321"></div></div>
+              <p class="field-error" role="alert"></p>
+              <div class="btn-row"><button class="btn btn-primary btn-sm" type="submit">Salvar</button><button class="btn btn-ghost btn-sm" type="button" data-volta>Cancelar</button></div></form>`;
+            const f = $("form", item), er = $(".field-error", f);
+            $("[data-volta]", f).addEventListener("click", carregar);
+            $("input", f).focus();
+            f.addEventListener("submit", async (e) => {
+              e.preventDefault(); const fd = new FormData(f), tl = String(fd.get("telefone") || "").trim(), wa = foneWa(tl);
+              if (tl && !wa) { er.textContent = "Telefone inválido. Use DDD e número."; return; }
+              const em = conta ? reg.email : String(fd.get("email") || "").trim();
+              if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite um e-mail válido."; return; }
+              f.querySelector("[type=submit]").disabled = true;
+              try {
+                if (conta) await S.Nuvem.editarPerfil(reg.id, { nome: fd.get("nome"), telefone: wa });
+                else await S.Nuvem.editarConvite(reg.email, { email: em, nome: fd.get("nome"), telefone: wa });
+                S.audit("Alteração", "Equipe", null, em); S.save(); toast("Cadastro atualizado"); carregar();
+              } catch (err) { er.textContent = err.message; f.querySelector("[type=submit]").disabled = false; }
+            });
+          };
+          $$("[data-ed-c]", root).forEach((b) => b.addEventListener("click", () => editar(b.closest(".list-item"), d.convites.find((c) => c.email === b.dataset.edC), false)));
+          $$("[data-ed-p]", root).forEach((b) => b.addEventListener("click", () => editar(b.closest(".list-item"), d.perfis.find((p) => p.id === b.dataset.edP), true)));
           $$("[data-rm]", root).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; try { await S.Nuvem.removerConvite(b.dataset.rm); toast("Liberação cancelada"); } catch (err) { toast(err.message); } carregar(); }));
           $$("[data-at]", root).forEach((b) => b.addEventListener("click", async () => {
             const ativar = b.dataset.v === "1";

@@ -185,6 +185,14 @@
       if (r.error && /telefone/i.test(r.error.message || "")) throw new Error("Falta atualizar o banco: rode de novo o arquivo supabase.sql no SQL Editor do Supabase.");
       ok(r);
     },
+    editarConvite: async (emailAntigo, d) => {
+      const r = await NUV.cli.from("convites").update({ email: d.email.trim().toLowerCase(), nome: (d.nome || "").trim() || null, telefone: d.telefone || null }).eq("email", emailAntigo).select("email");
+      ok(r); if (!r.data || !r.data.length) throw new Error("Não foi possível salvar. Atualize a página e tente de novo.");
+    },
+    editarPerfil: async (id, d) => {
+      const r = await NUV.cli.from("perfis").update({ nome: (d.nome || "").trim() || null, telefone: d.telefone || null }).eq("id", id).select("id");
+      ok(r); if (!r.data || !r.data.length) throw new Error("Não foi possível salvar. Atualize a página e tente de novo.");
+    },
     removerConvite: async (email) => { ok(await NUV.cli.from("convites").delete().eq("email", email)); },
     definirAtivo: async (id, ativo) => { ok(await NUV.cli.from("perfis").update({ ativo }).eq("id", id)); },
     renomear: async (nome) => { ok(await NUV.cli.from("perfis").update({ nome }).eq("id", NUV.user.id)); NUV.perfil.nome = nome; },
