@@ -1172,3 +1172,7 @@ html.cam-aberta, html.cam-aberta body { overflow: hidden; }
 }
 /* Barra do menu mais visível, sempre à mostra quando o menu não cabe */
 .side { scrollbar-width: thin; scrollbar-color: rgb(var(--accent-rgb) / .7) rgba(255,255,255,.08); scrollbar-gutter: stable; }
+/* Barras de rolagem sempre visíveis: menu lateral e página */
+.side { overflow-y: scroll; }
+html { overflow-y: scroll; scrollbar-width: thin; scrollbar-color: rgb(var(--accent-rgb) / .7) rgba(255,255,255,.08); }
+@media (max-width: 900px) { .side { overflow-y: auto; } }

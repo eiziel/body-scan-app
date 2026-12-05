@@ -63,6 +63,8 @@
   };
 
   /* ---------- Shell ---------- */
+  /* Ao sair da conta: no site publicado vai para a página de apresentação; no computador só recarrega */
+  function aposSair() { if (/github\.io$/.test(location.hostname)) location.replace(new URL("site/", location.href.split("#")[0]).href); else location.reload(); }
   function shell() {
     const prof = S.db.profissional;
     $("#app").innerHTML = `
@@ -109,7 +111,7 @@
         shell(); if (/^#\/(aluno|avaliacao|relatorio)\//.test(location.hash)) location.hash = "#/alunos"; else render();
       });
     }
-    const sn = $("#sairNuvem"); if (sn) sn.addEventListener("click", async () => { sn.disabled = true; await S.Nuvem.sair(); location.reload(); });
+    const sn = $("#sairNuvem"); if (sn) sn.addEventListener("click", async () => { sn.disabled = true; await S.Nuvem.sair(); aposSair(); });
     $("#menuBtn").addEventListener("click", (e) => {
       const open = $("#side").classList.toggle("open"); e.currentTarget.setAttribute("aria-expanded", open);
     });
@@ -1912,7 +1914,7 @@
             const prob = senhaFraca(a); if (prob) { er.textContent = prob; return; } if (a !== b) { er.textContent = "As duas senhas não são iguais."; return; }
             try { await S.Nuvem.novaSenha(a); e.target.reset(); er.textContent = ""; toast("Senha trocada"); } catch (err) { er.textContent = err.message; }
           });
-          $("#sairConta", root).addEventListener("click", async () => { await S.Nuvem.sair(); location.reload(); });
+          $("#sairConta", root).addEventListener("click", async () => { await S.Nuvem.sair(); aposSair(); });
         }
         const srv = $("#srv", root);
         if (srv && S.servidor) S.info().then((i) => {
@@ -1962,7 +1964,7 @@
         ${modo === "bloqueado" ? '<a href="#" data-sair>Sair</a>' : ""}
       </div></form></main>`;
     $$("[data-ir]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); telaNuvem(a.dataset.ir); }));
-    const sa = $("[data-sair]"); if (sa) sa.addEventListener("click", async (e) => { e.preventDefault(); await S.Nuvem.sair(); location.reload(); });
+    const sa = $("[data-sair]"); if (sa) sa.addEventListener("click", async (e) => { e.preventDefault(); await S.Nuvem.sair(); aposSair(); });
     $("#fn").addEventListener("submit", async (e) => {
       e.preventDefault();
       const er = $("#nerr"), btn = $("#fn button[type=submit]"); er.textContent = "";
