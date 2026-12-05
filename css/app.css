@@ -1161,3 +1161,12 @@ html.cam-aberta, html.cam-aberta body { overflow: hidden; }
 .side::-webkit-scrollbar-thumb { background: rgb(var(--accent-rgb) / .3); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
 .side::-webkit-scrollbar-thumb:hover { background: rgb(var(--accent-rgb) / .55); background-clip: padding-box; }
 .side > * { flex-shrink: 0; }
+/* Rodapé do menu (nome, status e Sair) sempre visível no fim da área visível */
+.side { height: 100vh; height: 100dvh; }
+.side-foot {
+  position: sticky; bottom: -22px; z-index: 1;
+  margin-left: -16px; margin-right: -16px; margin-bottom: -22px;
+  padding: 14px 26px 22px;
+  background: linear-gradient(180deg, rgba(13,15,18,.92), rgba(8,9,11,.98));
+  backdrop-filter: blur(10px);
+}
