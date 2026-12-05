@@ -1937,36 +1937,48 @@
     if (!/[A-Za-z]/.test(v) || !/\d/.test(v)) return "Misture letras e números.";
     return "";
   }
-  function telaNuvem(modo, aviso) {
+  function telaNuvem(modo, aviso, conv) {
+    // Link de convite: primeiro confere o código e descobre para quem é.
+    if (modo === "convite" && conv === undefined) {
+      $("#app").innerHTML = '<main class="gate"><div class="card gate-card gate-login"><p class="muted">Conferindo o convite…</p></div></main>';
+      S.Nuvem.lerConvite().then((c) => telaNuvem("convite", aviso, c || null), () => telaNuvem("convite", aviso, null));
+      return;
+    }
+    const valido = modo === "convite" && !!conv;
     const T = {
-      login: { t: "Entrar", d: "Use o e-mail e a senha da sua conta.", b: "Entrar" },
-      primeiro: { t: "Primeiro acesso", d: "Use o e-mail que o administrador liberou e crie a sua senha.", b: "Criar senha" },
+      login: { t: "Entrar", d: "Use o e-mail e a senha da sua conta. Novas contas são criadas só pelo link de convite que o administrador envia.", b: "Entrar" },
+      convite: valido
+        ? { t: "Criar sua conta", d: `Convite para ${conv.nome ? conv.nome.split(" ")[0] : "você"}. Crie a sua senha para entrar no Body Scan.`, b: "Criar conta" }
+        : { t: "Convite inválido", d: "Este link de convite está errado, já foi usado ou venceu. Peça um link novo ao administrador.", b: "" },
       esqueci: { t: "Esqueci a senha", d: "Enviamos um link para o seu e-mail para criar uma senha nova.", b: "Enviar link" },
       "nova-senha": { t: "Crie a nova senha", d: "Escolha uma senha com pelo menos 8 caracteres, misturando letras e números.", b: "Salvar senha" },
       bloqueado: { t: "Acesso desativado", d: "Esta conta está desativada ou ainda não foi liberada. Fale com o administrador.", b: "" }
     }[modo];
     document.title = T.t + " · Body Scan";
-    const email = ["login", "primeiro", "esqueci"].includes(modo);
-    const senha = ["login", "primeiro", "nova-senha"].includes(modo);
-    const dupla = ["primeiro", "nova-senha"].includes(modo);
+    const email = ["login", "esqueci"].includes(modo) || valido;
+    const senha = ["login", "nova-senha"].includes(modo) || valido;
+    const dupla = modo === "nova-senha" || valido;
     $("#app").innerHTML = `<main class="gate"><form class="card gate-card gate-login" id="fn" novalidate>
       <span class="brand-mark" style="width:44px;height:44px">${ic("scan")}</span>
       <h1>${T.t}</h1><p class="muted">${T.d}</p>
       ${aviso ? `<p class="gate-aviso" role="status">${esc(aviso)}</p>` : ""}
-      ${email ? '<div class="field"><label for="em">E-mail</label><input type="email" id="em" autocomplete="email" inputmode="email" required autofocus></div>' : ""}
-      ${senha ? `<div class="field"><label for="se">${dupla ? "Senha nova" : "Senha"}</label><input type="password" id="se" autocomplete="${dupla ? "new-password" : "current-password"}" required ${email ? "" : "autofocus"}></div>` : ""}
+      ${email ? `<div class="field"><label for="em">E-mail</label><input type="email" id="em" autocomplete="${valido ? "username" : "email"}" inputmode="email" required ${valido ? `value="${esc(conv.email)}" readonly aria-readonly="true"` : "autofocus"}>${valido ? '<small class="muted">O convite vale só para este e-mail.</small>' : ""}</div>` : ""}
+      ${senha ? `<div class="field"><label for="se">${dupla ? "Senha nova" : "Senha"}</label><input type="password" id="se" autocomplete="${dupla ? "new-password" : "current-password"}" required ${email && !valido ? "" : "autofocus"}></div>` : ""}
       ${dupla ? '<div class="field"><label for="se2">Repita a senha</label><input type="password" id="se2" autocomplete="new-password" required></div>' : ""}
       <p class="field-error" id="nerr" role="alert"></p>
       ${T.b ? `<button class="btn btn-primary" type="submit">${T.b}</button>` : ""}
       <div class="gate-links">
-        ${modo === "login" ? '<a href="#" data-ir="esqueci">Esqueci a senha</a><a href="#" data-ir="primeiro">Primeiro acesso</a>' : ""}
-        ${modo === "primeiro" || modo === "esqueci" ? '<a href="#" data-ir="login">Voltar para entrar</a>' : ""}
+        ${modo === "login" ? '<a href="#" data-ir="esqueci">Esqueci a senha</a>' : ""}
+        ${modo === "esqueci" ? '<a href="#" data-ir="login">Voltar para entrar</a>' : ""}
+        ${modo === "convite" ? '<a href="#" data-entrar>Já tenho conta: entrar</a>' : ""}
         ${modo === "bloqueado" ? '<a href="#" data-sair>Sair</a>' : ""}
       </div></form></main>`;
     $$("[data-ir]").forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); telaNuvem(a.dataset.ir); }));
+    const en = $("[data-entrar]"); if (en) en.addEventListener("click", (e) => { e.preventDefault(); location.replace(location.pathname); });
     const sa = $("[data-sair]"); if (sa) sa.addEventListener("click", async (e) => { e.preventDefault(); await S.Nuvem.sair(); aposSair(); });
     $("#fn").addEventListener("submit", async (e) => {
       e.preventDefault();
+      if (!T.b) return;
       const er = $("#nerr"), btn = $("#fn button[type=submit]"); er.textContent = "";
       const em = email ? $("#em").value.trim() : "", se = senha ? $("#se").value : "";
       if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite um e-mail válido."; return; }
@@ -1975,7 +1987,7 @@
       btn.disabled = true;
       try {
         if (modo === "login") { await S.Nuvem.entrar(em, se); location.reload(); return; }
-        if (modo === "primeiro") { const r = await S.Nuvem.cadastrar(em, se); if (!r.precisaConfirmar) { location.reload(); return; } telaNuvem("login", "Enviamos um link para " + em + ". Abra o e-mail, toque no link para confirmar e depois entre com a sua senha."); return; }
+        if (valido) { const r = await S.Nuvem.cadastrar(em, se); if (!r.precisaConfirmar) { location.reload(); return; } telaNuvem("login", "Conta criada. Enviamos um link para " + em + ". Abra o e-mail, toque no link para confirmar e depois entre com a sua senha."); return; }
         if (modo === "esqueci") { await S.Nuvem.esqueci(em); telaNuvem("login", "Se este e-mail tiver conta, chega um link em alguns minutos. Confira também o spam."); return; }
         if (modo === "nova-senha") { await S.Nuvem.novaSenha(se); location.reload(); return; }
       } catch (err) { er.textContent = err.message; btn.disabled = false; }
@@ -1986,33 +1998,46 @@
   // Telefone brasileiro só com números, com o 55 na frente (formato do wa.me).
   function foneWa(t) { let d = String(t || "").replace(/\D/g, ""); if (d.startsWith("0")) d = d.replace(/^0+/, ""); if (d.length === 10 || d.length === 11) d = "55" + d; return d.length >= 12 && d.length <= 13 ? d : ""; }
   function foneBR(t) { const d = foneWa(t).replace(/^55/, ""); return d.length === 11 ? `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}` : d.length === 10 ? `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}` : String(t || ""); }
+  const venceu = (c) => !c.expira_em || new Date(c.expira_em) <= new Date();
+  const validadeConvite = (c) => venceu(c) ? '<span class="tag bad">Link vencido</span>' : `<span class="tag">Link vale até ${new Date(c.expira_em).toLocaleDateString("pt-BR")}</span>`;
   function msgConvite(c) {
-    const site = location.origin + location.pathname;
-    return `Olá${c.nome ? ", " + c.nome.split(" ")[0] : ""}! Liberei o seu acesso ao Body Scan.\n\n1. Abra ${site}\n2. Toque em "Primeiro acesso"\n3. Use o e-mail ${c.email} e crie a sua senha\n4. Confirme pelo link que chega no seu e-mail (veja também o spam)\n\nDepois é só entrar com e-mail e senha.`;
+    return `Olá${c.nome ? ", " + c.nome.split(" ")[0] : ""}! Este é o seu convite para o Body Scan.\n\n1. Abra o link: ${S.Nuvem.linkConvite(c.token)}\n2. Toque em "Criar minha conta"\n3. Crie a sua senha (o e-mail ${c.email} já vem preenchido)\n4. Confirme pelo link que chega no seu e-mail (veja também o spam)\n\nO link é só seu, serve uma vez e vale até ${new Date(c.expira_em).toLocaleDateString("pt-BR")}. Depois é só entrar com e-mail e senha.`;
   }
+  // Envio do convite: WhatsApp, e-mail e copiar link. Link vencido: só "Gerar link novo".
   const linksConvite = (c) => {
+    if (!c.token || venceu(c)) return `<button type="button" class="btn btn-sm" data-renova="${esc(c.email)}">${ic("link")}Gerar link novo</button>`;
     const wa = foneWa(c.telefone), msg = msgConvite(c);
-    return `${wa ? `<a class="btn btn-sm btn-wa" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ic("send")}WhatsApp</a>` : ""}<a class="btn btn-sm" href="mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent("Seu acesso ao Body Scan")}&body=${encodeURIComponent(msg)}">${ic("send")}E-mail</a>`;
+    return `${wa ? `<a class="btn btn-sm btn-wa" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">${ic("send")}WhatsApp</a>` : ""}<a class="btn btn-sm" href="mailto:${encodeURIComponent(c.email)}?subject=${encodeURIComponent("Seu convite para o Body Scan")}&body=${encodeURIComponent(msg)}">${ic("send")}E-mail</a><button type="button" class="btn btn-sm btn-ghost" data-copia-link="${esc(S.Nuvem.linkConvite(c.token))}">${ic("copy")}Copiar link</button>`;
   };
+  // Botões "Copiar link" e "Gerar link novo" dentro de um trecho da tela.
+  function ligaConvites(box, depois) {
+    $$("[data-copia-link]", box).forEach((b) => b.addEventListener("click", async () => { const t = b.dataset.copiaLink; try { await navigator.clipboard.writeText(t); toast("Link copiado"); } catch (e) { prompt("Copie o link do convite:", t); } }));
+    $$("[data-renova]", box).forEach((b) => b.addEventListener("click", async () => {
+      if (!confirm("Gerar um link novo? O link enviado antes para de funcionar.")) return;
+      b.disabled = true;
+      try { await S.Nuvem.renovarConvite(b.dataset.renova); S.audit("Novo link de convite", "Equipe", null, b.dataset.renova); S.save(); toast("Link novo gerado. Envie de novo."); } catch (err) { toast(err.message); }
+      depois();
+    }));
+  }
   function Equipe() {
     return { title: "Equipe", html: `
-      <header class="page-head"><div><p class="eyebrow">Conta master</p><h1>Equipe</h1><p class="lead">Libere o e-mail de cada personal. Ele entra em <b>Primeiro acesso</b>, cria a própria senha e passa a ver só os alunos dele.</p></div></header>
+      <header class="page-head"><div><p class="eyebrow">Conta master</p><h1>Equipe</h1><p class="lead">Cadastre o personal e envie o <b>link de convite</b>. Só quem recebe o link consegue criar conta: ele abre a página de apresentação, toca em <b>Criar minha conta</b>, cria a senha e passa a ver só os alunos dele. O link serve uma vez e vale 7 dias.</p></div></header>
       <div class="grid g-2">
-        <form class="card" id="fconv" novalidate><h2 style="margin-bottom:16px">Liberar personal</h2><div class="fields wide">
+        <form class="card" id="fconv" novalidate><h2 style="margin-bottom:16px">Convidar personal</h2><div class="fields wide">
           <div class="field"><label for="cn">Nome</label><input type="text" id="cn" autocomplete="off"></div>
           <div class="field"><label for="ce">E-mail</label><input type="email" id="ce" inputmode="email" autocomplete="off" required></div>
           <div class="field"><label for="ct">Telefone (WhatsApp)</label><input type="tel" id="ct" inputmode="tel" autocomplete="off" placeholder="(11) 98765-4321"></div></div>
           <p class="field-error" id="cerr" role="alert"></p>
-          <div class="btn-row" style="margin-top:12px"><button class="btn btn-primary" type="submit">${ic("plus")}Liberar acesso</button></div>
+          <div class="btn-row" style="margin-top:12px"><button class="btn btn-primary" type="submit">${ic("plus")}Gerar convite</button></div>
           <div id="convPronto" class="conv-pronto" hidden role="status"></div>
-          <p class="muted small" style="margin:14px 0 0">Ao liberar, os botões de WhatsApp e e-mail abrem a mensagem pronta com o endereço e o passo a passo. É só tocar em enviar.</p></form>
+          <p class="muted small" style="margin:14px 0 0">Depois de gerar, os botões de WhatsApp e e-mail abrem a mensagem pronta com o link e o passo a passo. É só tocar em enviar.</p></form>
         <div class="card" id="eqConv"><h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2><p class="muted">Carregando…</p></div>
         <div class="card" id="eqPerf" style="grid-column:1/-1"><h2 style="margin-bottom:8px">Contas</h2><p class="muted">Carregando…</p></div>
       </div>`,
       mount: (root) => {
         const carregar = async () => {
           let d; try { d = await S.Nuvem.equipe(); } catch (err) { $("#eqPerf", root).innerHTML = `<h2>Contas</h2><p class="field-error">${esc(err.message)}</p>`; return; }
-          $("#eqConv", root).innerHTML = `<h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2>${d.convites.length ? `<div class="list">${d.convites.map((c) => `<div class="list-item conv-item"><span><b>${esc(c.nome || c.email)}</b><br><span class="muted small">${esc(c.email)}${c.telefone ? " · " + esc(foneBR(c.telefone)) : ""}</span></span><span class="btn-row conv-acoes">${linksConvite(c)}<button type="button" class="btn btn-ghost btn-sm" data-ed-c="${esc(c.email)}">${ic("edit")}Editar</button><button type="button" class="btn btn-ghost btn-sm" data-rm="${esc(c.email)}">${ic("trash")}Cancelar</button></span></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">Nenhum e-mail aguardando.</p>'}`;
+          $("#eqConv", root).innerHTML = `<h2 style="margin-bottom:8px">Aguardando primeiro acesso</h2>${d.convites.length ? `<div class="list">${d.convites.map((c) => `<div class="list-item conv-item"><span><b>${esc(c.nome || c.email)}</b><br><span class="muted small">${esc(c.email)}${c.telefone ? " · " + esc(foneBR(c.telefone)) : ""}</span> ${c.token ? validadeConvite(c) : ""}</span><span class="btn-row conv-acoes">${linksConvite(c)}${c.token && !venceu(c) ? `<button type="button" class="btn btn-ghost btn-sm" data-renova="${esc(c.email)}">${ic("link")}Link novo</button>` : ""}<button type="button" class="btn btn-ghost btn-sm" data-ed-c="${esc(c.email)}">${ic("edit")}Editar</button><button type="button" class="btn btn-ghost btn-sm" data-rm="${esc(c.email)}">${ic("trash")}Cancelar</button></span></div>`).join("")}</div>` : '<p class="muted small" style="margin:0">Nenhum e-mail aguardando.</p>'}`;
           $("#eqPerf", root).innerHTML = `<h2 style="margin-bottom:8px">Contas</h2><div class="list">${d.perfis.map((p) => `<div class="list-item conv-item"><span><b>${esc(p.nome || p.email)}</b> <span class="tag ${p.papel === "master" ? "accent" : ""}">${p.papel === "master" ? "Master" : "Personal"}</span> ${p.ativo ? "" : '<span class="tag bad">Desativado</span>'}<br><span class="muted small">${esc(p.email)}${p.telefone ? " · " + esc(foneBR(p.telefone)) : ""}</span></span><span class="btn-row conv-acoes"><button type="button" class="btn btn-ghost btn-sm" data-ed-p="${esc(p.id)}">${ic("edit")}Editar</button>${p.papel === "master" ? "" : `<button type="button" class="btn ${p.ativo ? "btn-ghost" : ""} btn-sm" data-at="${esc(p.id)}" data-v="${p.ativo ? "0" : "1"}">${p.ativo ? "Desativar" : "Reativar"}</button>`}</span></div>`).join("")}</div>`;
           // Edição no próprio item: convite (nome, e-mail, telefone) ou conta (nome e telefone; o e-mail é o login)
           const editar = (item, reg, conta) => {
@@ -2040,7 +2065,8 @@
           };
           $$("[data-ed-c]", root).forEach((b) => b.addEventListener("click", () => editar(b.closest(".list-item"), d.convites.find((c) => c.email === b.dataset.edC), false)));
           $$("[data-ed-p]", root).forEach((b) => b.addEventListener("click", () => editar(b.closest(".list-item"), d.perfis.find((p) => p.id === b.dataset.edP), true)));
-          $$("[data-rm]", root).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; try { await S.Nuvem.removerConvite(b.dataset.rm); toast("Liberação cancelada"); } catch (err) { toast(err.message); } carregar(); }));
+          ligaConvites($("#eqConv", root), carregar);
+          $$("[data-rm]", root).forEach((b) => b.addEventListener("click", async () => { b.disabled = true; try { await S.Nuvem.removerConvite(b.dataset.rm); toast("Convite cancelado"); } catch (err) { toast(err.message); } carregar(); }));
           $$("[data-at]", root).forEach((b) => b.addEventListener("click", async () => {
             const ativar = b.dataset.v === "1";
             if (!ativar && !confirm("Desativar este personal? Ele não consegue mais entrar nem ver os alunos até você reativar.")) return;
@@ -2052,10 +2078,11 @@
           if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) { er.textContent = "Digite um e-mail válido."; return; }
           const wa = foneWa(tl); if (tl && !wa) { er.textContent = "Telefone inválido. Use DDD e número, por exemplo (11) 98765-4321."; return; }
           try {
-            await S.Nuvem.convidar(em, nm, wa); er.textContent = ""; e.target.reset();
-            const c = { email: em.toLowerCase(), nome: nm, telefone: wa }, pr = $("#convPronto", root);
-            pr.hidden = false; pr.innerHTML = `<b>Acesso liberado para ${esc(nm || em)}.</b> Agora envie o aviso:<span class="btn-row" style="margin-top:10px">${linksConvite(c)}</span>`;
-            S.audit("Liberação", "Equipe", null, em); S.save(); carregar();
+            const c = await S.Nuvem.convidar(em, nm, wa); er.textContent = ""; e.target.reset();
+            const pr = $("#convPronto", root);
+            pr.hidden = false; pr.innerHTML = `<b>Convite criado para ${esc(nm || em)}.</b> Agora envie o link:<span class="btn-row" style="margin-top:10px">${linksConvite(c)}</span>`;
+            ligaConvites(pr, carregar);
+            S.audit("Convite", "Equipe", null, em); S.save(); carregar();
           } catch (err) { er.textContent = err.message; }
         });
         carregar();

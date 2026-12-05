@@ -88,7 +88,7 @@
   const ERROS_NUVEM = [
     [/invalid login credentials/i, "E-mail ou senha incorretos."],
     [/email not confirmed/i, "Confirme o e-mail pelo link que enviamos antes de entrar."],
-    [/database error saving new user|cadastro não autorizado/i, "Este e-mail ainda não foi liberado. Peça o acesso ao administrador."],
+    [/database error saving new user|cadastro não autorizado/i, "Este link de convite não vale mais. Peça um link novo ao administrador."],
     [/user already registered/i, "Este e-mail já tem conta. Use Entrar ou Esqueci a senha."],
     [/password should be at least|weak password|password is too weak/i, "A senha precisa ter pelo menos 8 caracteres, com letras e números."],
     [/rate limit|too many/i, "Muitas tentativas seguidas. Espere alguns minutos e tente de novo."],
@@ -111,6 +111,8 @@
     // Links de e-mail (confirmar cadastro, trocar senha) voltam com o token no endereço depois do "#".
     const h = location.hash;
     NUV.recuperar = /type=recovery/.test(h);
+    // Link de convite: ?convite=<código>. Só por ele dá para criar conta.
+    NUV.convite = new URLSearchParams(location.search).get("convite") || "";
     const me = /error_description=([^&]+)/.exec(h); NUV.erroLink = me ? decodeURIComponent(me[1].replace(/\+/g, " ")) : "";
     NUV.cli = window.supabase.createClient(c.url, c.chave, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: "implicit", storageKey: "bodyscan.nuvem.sessao" } });
     NUV.ativo = true;
@@ -118,6 +120,7 @@
     const { data } = await NUV.cli.auth.getSession();
     if (/access_token=|error_description=|error=/.test(h)) history.replaceState(null, "", location.pathname + "#/painel");
     const sessao = data && data.session;
+    if (NUV.convite) return { modo: "nuvem", precisa: "convite" };
     if (!sessao) return { modo: "nuvem", precisa: "login", erro: NUV.erroLink ? "O link expirou ou já foi usado. Peça outro." : "" };
     NUV.user = sessao.user;
     if (NUV.recuperar) return { modo: "nuvem", precisa: "nova-senha" };
@@ -165,10 +168,21 @@
 
   const Nuvem = {
     entrar: async (email, senha) => { ok(await NUV.cli.auth.signInWithPassword({ email: email.trim().toLowerCase(), password: senha })); },
+    // Quem abriu o link: e-mail e nome do convite (vazio se o link estiver errado ou vencido).
+    lerConvite: async () => {
+      if (!NUV.convite) return null;
+      const r = ok(await NUV.cli.rpc("ver_convite", { codigo: NUV.convite }));
+      return (r && r[0]) || null;
+    },
     cadastrar: async (email, senha) => {
-      const d = ok(await NUV.cli.auth.signUp({ email: email.trim().toLowerCase(), password: senha, options: { emailRedirectTo: voltarPara() } }));
+      const { data: s } = await NUV.cli.auth.getSession();
+      if (s && s.session) { try { await NUV.cli.auth.signOut({ scope: "local" }); } catch (e) {} }
+      const d = ok(await NUV.cli.auth.signUp({ email: email.trim().toLowerCase(), password: senha, options: { emailRedirectTo: voltarPara(), data: { convite: NUV.convite } } }));
+      NUV.convite = ""; history.replaceState(null, "", location.pathname + "#/painel");
       return { precisaConfirmar: !(d && d.session) };
     },
+    // O link vai para a página de apresentação: a raiz do site quando o app está em /app/, senão a pasta site/.
+    linkConvite: (token) => { const dir = location.pathname.replace(/[^/]*$/, ""); return location.origin + (/\/app\/$/.test(dir) ? dir.slice(0, -4) : dir + "site/") + "?convite=" + encodeURIComponent(token); },
     esqueci: async (email) => { ok(await NUV.cli.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: voltarPara() })); },
     novaSenha: async (senha) => { ok(await NUV.cli.auth.updateUser({ password: senha })); NUV.recuperar = false; },
     sair: async () => { NUV.user = null; try { await NUV.cli.auth.signOut(); } catch (e) {} location.reload(); },
@@ -181,9 +195,15 @@
       return { perfis, convites };
     },
     convidar: async (email, nome, telefone) => {
-      const r = await NUV.cli.from("convites").insert({ email: email.trim().toLowerCase(), nome: (nome || "").trim() || null, telefone: telefone || null, criado_por: NUV.user.id });
-      if (r.error && /telefone/i.test(r.error.message || "")) throw new Error("Falta atualizar o banco: rode de novo o arquivo supabase.sql no SQL Editor do Supabase.");
-      ok(r);
+      const r = await NUV.cli.from("convites").insert({ email: email.trim().toLowerCase(), nome: (nome || "").trim() || null, telefone: telefone || null, criado_por: NUV.user.id }).select("*").single();
+      if (r.error && /telefone|token|expira_em/i.test(r.error.message || "")) throw new Error("Falta atualizar o banco: rode de novo o arquivo supabase.sql no SQL Editor do Supabase.");
+      const c = ok(r); if (!c || !c.token) throw new Error("Falta atualizar o banco: rode de novo o arquivo supabase.sql no SQL Editor do Supabase.");
+      return c;
+    },
+    renovarConvite: async (email) => {
+      const r = ok(await NUV.cli.rpc("renovar_convite", { e: email }));
+      if (!r || !r[0]) throw new Error("Convite não encontrado. Atualize a página.");
+      return r[0];
     },
     editarConvite: async (emailAntigo, d) => {
       const r = await NUV.cli.from("convites").update({ email: d.email.trim().toLowerCase(), nome: (d.nome || "").trim() || null, telefone: d.telefone || null }).eq("email", emailAntigo).select("email");

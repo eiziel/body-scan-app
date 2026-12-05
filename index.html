@@ -298,6 +298,11 @@ footer{background:#050607;border-top:1px solid var(--line);padding:56px 0 36px;f
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   [data-enter] .e{opacity:1;transform:none}
 }
+/* convite: aparece só quem abriu o link enviado pela conta master */
+.convite{display:flex;flex-wrap:wrap;align-items:center;gap:14px 18px;margin:0 0 26px;padding:16px 18px;border-radius:var(--r);border:1px solid rgb(var(--accent-rgb)/.35);background:var(--accent-soft)}
+.convite[hidden]{display:none}
+.convite p{margin:0;flex:1 1 240px;color:var(--ink-2);font-size:15px;line-height:1.5}
+.convite b{color:var(--ink);display:block;font-family:var(--display);font-size:18px;margin-bottom:2px}
 </style>
 </head>
 <body>
@@ -341,6 +346,10 @@ footer{background:#050607;border-top:1px solid var(--line);padding:56px 0 36px;f
   <section class="hero" id="topo" data-enter aria-labelledby="h1">
     <div class="wrap hero-grid">
       <div class="hero-copy">
+        <div class="convite" id="convite" role="status" hidden>
+          <p><b>Você recebeu um convite</b>Crie a sua conta de profissional no Body Scan. O e-mail já vem preenchido, é só escolher a senha.</p>
+          <a class="btn btn-primary" id="convite-btn" href="app/" rel="noopener">Criar minha conta <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        </div>
         <h1 class="e" id="h1">Avaliação física completa para personal trainers</h1>
         <p class="lead e">Do PAR-Q ao relatório: medidas, bioimpedância, fotos, postura e evolução de cada aluno no mesmo lugar. As 14 medidas viram um corpo em 3D que você gira e compara com a avaliação anterior.</p>
         <div class="actions e">
@@ -510,6 +519,16 @@ footer{background:#050607;border-top:1px solid var(--line);padding:56px 0 36px;f
 <script>
 {
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+
+/* link de convite (?convite=código): os botões de acesso levam para criar a conta */
+const cod=new URLSearchParams(location.search).get('convite')||'';
+if(/^[A-Za-z0-9]{32,128}$/.test(cod)){
+  const btns=$$('a').filter(a=>a.firstChild&&a.firstChild.nodeType===3&&/^\s*Login\s*$/.test(a.firstChild.nodeValue));
+  const comCod=h=>{const u=new URL(h,location.href);u.search='?convite='+encodeURIComponent(cod);u.hash='';return u.href};
+  btns.forEach(a=>{a.href=comCod(a.getAttribute('href'));a.firstChild.nodeValue=a.firstChild.nodeValue.replace('Login','Criar minha conta')});
+  if(btns[0])$('#convite-btn').href=btns[0].href;
+  $('#convite').hidden=false;
+}
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /* menus */
