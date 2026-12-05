@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-type="software" data-radius="soft" data-buttons="tonal" data-motion="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Body Scan · avaliação física para personal trainers</title>
+<meta name="description" content="Avaliação física completa para personal trainers: medidas, bioimpedância, fotos guiadas, postura, corpo em 3D, comparativo de evolução e relatório em PDF.">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="theme-color" content="#08090b">
+<meta property="og:title" content="Body Scan · avaliação física para personal trainers">
+<meta property="og:description" content="Do PAR-Q ao relatório: medidas, fotos, postura, 3D e evolução de cada aluno em um só lugar.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="img/ficha-full.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%23c6ff3d'/%3E%3Cpath d='M8 12V9.5A1.5 1.5 0 0 1 9.5 8H12M20 8h2.5A1.5 1.5 0 0 1 24 9.5V12M24 20v2.5a1.5 1.5 0 0 1-1.5 1.5H20M12 24H9.5A1.5 1.5 0 0 1 8 22.5V20' stroke='%230b0d06' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Outfit:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: técnico e direto, como um personal que mede antes de opinar.
+   IDEA: a própria ficha de avaliação; a página se comporta como o app.
+   PICTURE: o estúdio 3D real do Body Scan no herói, telas reais do app em cada seção.
+   COLOUR and TYPE: as cores do cliente (Obsidian, Carvão, Lima Elétrico na ação, Ciano nos dados); Outfit + Inter + JetBrains Mono nos números.
+   LAYOUT: uma seção por tela, bordas iguais, superfícies alternadas, capítulos fixos na avaliação. */
+:root{
+  color-scheme:dark;
+  --bg:#08090b;--bg-2:#0d0f12;--surface:#131619;--surface-2:#191d21;--surface-3:#22272c;
+  --line:rgba(255,255,255,.07);--line-2:rgba(255,255,255,.13);
+  --ink:#f2f4f5;--ink-2:#c9cfd4;--muted:#99a3ac;
+  --accent-rgb:198 255 61;--accent:rgb(var(--accent-rgb));--accent-ink:#0b0d06;--accent-soft:rgb(var(--accent-rgb)/.12);
+  --cyan-rgb:34 211 238;--cyan:rgb(var(--cyan-rgb));
+  --good:#34d399;--bad:#ff5f5f;--warn:#ffb547;
+  --r-sm:6px;--r:10px;--r-lg:16px;
+  --display:"Outfit","Inter",ui-sans-serif,system-ui,sans-serif;
+  --font:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --ease:cubic-bezier(.2,.7,.2,1);
+  --wrap:1240px;--pad:max(5vw,20px);--nav:68px;
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:var(--nav)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--font);overflow-x:clip;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%;height:auto}
+a{color:inherit}
+h1,h2,h3{font-family:var(--display);font-weight:600;letter-spacing:-.02em;margin:0;text-wrap:balance;color:var(--ink)}
+h1{font-size:clamp(40px,5.2vw,68px);line-height:1.02}
+h2{font-size:clamp(32px,3.6vw,50px);line-height:1.06}
+h3{font-size:20px;line-height:1.25}
+p{margin:0}
+.lead{font-size:clamp(17px,1.35vw,19px);color:var(--ink-2);max-width:58ch}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono)}
+.wrap{width:100%;max-width:calc(var(--wrap) + 2*var(--pad));margin:0 auto;padding:0 var(--pad)}
+.skip{position:fixed;left:16px;top:-60px;z-index:100;background:var(--accent);color:var(--accent-ink);padding:12px 18px;border-radius:var(--r);font-weight:600;text-decoration:none}
+.skip:focus{top:12px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+
+/* Botões: primário sólido lima, secundário tonal */
+.btn{--y:0;display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 22px;border-radius:var(--r);font:600 16px/1 var(--font);text-decoration:none;border:1px solid transparent;cursor:pointer;transform:translateY(var(--y));transition:transform .18s var(--ease),background .18s,box-shadow .18s,border-color .18s}
+.btn:hover{--y:-2px}
+.btn:active{--y:1px;transition-duration:.06s}
+.btn-primary{background:var(--accent);color:var(--accent-ink);box-shadow:0 10px 30px -12px rgb(var(--accent-rgb)/.6)}
+.btn-primary:hover{background:#d6ff6e;box-shadow:0 16px 36px -14px rgb(var(--accent-rgb)/.75)}
+.btn-tonal{background:var(--accent-soft);color:var(--accent);border-color:rgb(var(--accent-rgb)/.22)}
+.btn-tonal:hover{background:rgb(var(--accent-rgb)/.18);border-color:rgb(var(--accent-rgb)/.4)}
+.btn svg{width:18px;height:18px;flex:none;transition:transform .2s var(--ease)}
+.btn:hover svg{transform:translateX(3px)}
+.actions{display:flex;flex-wrap:wrap;gap:12px}
+.link{color:var(--ink);text-decoration:none;background:linear-gradient(var(--accent),var(--accent)) 0 100%/0 1px no-repeat;transition:background-size .25s var(--ease)}
+.link:hover{background-size:100% 1px}
+
+/* Navegação */
+.nav{position:fixed;inset:0 0 auto;z-index:50;height:var(--nav);background:rgb(8 9 11/.78);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.nav .wrap{height:100%;display:flex;align-items:center;gap:28px}
+.brand{display:flex;align-items:center;gap:11px;min-height:44px;text-decoration:none;font:600 19px/1 var(--display)}
+.brand-mark{width:34px;height:34px;border-radius:9px;background:var(--accent);display:grid;place-items:center;box-shadow:0 0 22px -6px rgb(var(--accent-rgb)/.7)}
+.brand-mark svg{width:20px;height:20px}
+.nav-links{display:flex;gap:6px;margin-left:auto;align-items:center}
+.nav-links>a:not(.btn),.nav-more>button{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:8px;color:var(--ink-2);text-decoration:none;font:500 15px/1 var(--font);background:none;border:0;cursor:pointer;transition:color .15s,background .15s}
+.nav-links>a:not(.btn):hover,.nav-more>button:hover,.nav-more>button[aria-expanded=true]{color:var(--ink);background:var(--surface)}
+.nav-more{position:relative}
+.nav-more>button svg{width:14px;height:14px;transition:transform .2s}
+.nav-more>button[aria-expanded=true] svg{transform:rotate(180deg)}
+.nav-cards{position:absolute;right:0;top:calc(100% + 10px);width:min(560px,90vw);display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:10px;background:var(--surface);border:1px solid var(--line-2);border-radius:var(--r-lg);box-shadow:0 30px 60px -20px #000}
+.nav-cards[hidden]{display:none}
+.nav-cards a{display:block;padding:14px;border-radius:var(--r);text-decoration:none;transition:background .15s,transform .18s var(--ease)}
+.nav-cards a:hover{background:var(--surface-2);transform:translateY(-2px)}
+.nav-cards b{display:block;font:600 15px/1.3 var(--display);margin-bottom:4px}
+.nav-cards span{font-size:14px;color:var(--muted);line-height:1.45}
+.nav .btn{min-height:44px;padding:0 18px;font-size:15px}
+.menu-btn{display:none;margin-left:auto;width:44px;height:44px;border-radius:10px;background:var(--surface);border:1px solid var(--line-2);color:var(--ink);cursor:pointer}
+.menu-btn svg{width:20px;height:20px}
+.mobile-menu{position:fixed;inset:var(--nav) 0 0;z-index:49;background:var(--bg);padding:24px var(--pad);display:flex;flex-direction:column;gap:4px}
+.mobile-menu[hidden]{display:none}
+.mobile-menu a:not(.btn){min-height:56px;display:flex;align-items:center;font:600 24px/1 var(--display);text-decoration:none;border-bottom:1px solid var(--line)}
+.mobile-menu .btn{margin-top:20px}
+
+/* Seções: uma por tela */
+main>section{--h:1;position:relative;min-height:calc(100svh * var(--h));display:flex;align-items:center;padding:calc(var(--nav) + 40px) 0 72px}
+main>section>.wrap{width:100%}
+.s-alt{background:var(--surface)}
+.s-head{display:grid;gap:18px;max-width:760px;margin-bottom:36px}
+#ficha .s-head{margin-bottom:26px}
+.s-head .lead{max-width:62ch}
+
+/* Herói (split) */
+.hero{min-height:100svh;padding-top:calc(var(--nav) + 24px);padding-bottom:40px;background:
+  radial-gradient(60% 70% at 78% 52%,rgb(var(--cyan-rgb)/.10),transparent 62%),
+  radial-gradient(40% 40% at 10% 100%,rgb(var(--accent-rgb)/.05),transparent 70%),var(--bg)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.02fr);gap:40px;align-items:center}
+.hero-copy{display:grid;gap:26px;align-content:center}
+.facts{display:flex;flex-wrap:wrap;gap:10px 22px;font:500 14px/1.4 var(--mono);color:var(--ink-2)}
+.facts span{display:inline-flex;align-items:center;gap:8px}
+.facts i{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+.studio{position:relative;height:min(78svh,720px);min-height:520px;border-radius:var(--r-lg);border:1px solid var(--line-2);overflow:hidden;
+  background:radial-gradient(55% 45% at 50% 60%,rgb(var(--cyan-rgb)/.10),transparent 70%),linear-gradient(180deg,#0b0e12,#06080a)}
+.studio::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(rgb(var(--cyan-rgb)/.06) 1px,transparent 1px),linear-gradient(90deg,rgb(var(--cyan-rgb)/.06) 1px,transparent 1px);background-size:40px 40px;mask-image:radial-gradient(70% 70% at 50% 50%,#000,transparent)}
+.studio canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.studio-hud{position:absolute;z-index:3;left:18px;right:18px;top:16px;display:flex;justify-content:space-between;gap:12px;font:500 13px/1.5 var(--mono);color:var(--muted);pointer-events:none}
+.studio-hud b{color:var(--cyan);font-weight:500}
+.studio-ctrl{position:absolute;z-index:3;left:14px;right:14px;bottom:14px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.seg{display:inline-flex;padding:4px;gap:2px;border-radius:10px;background:rgb(7 9 12/.8);backdrop-filter:blur(6px);border:1px solid var(--line-2)}
+.seg button{min-height:40px;padding:0 13px;border:0;border-radius:7px;background:none;color:var(--ink-2);font:500 14px/1 var(--font);cursor:pointer;transition:background .15s,color .15s}
+.seg button:hover{color:var(--ink);background:var(--surface-2)}
+.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.studio-still{position:absolute;inset:0;object-fit:cover;object-position:28% 30%}
+/* estilos do estúdio 3D do app (js/body3d.js) */
+.scan-tags{z-index:2;position:absolute;inset:0;pointer-events:none}
+.scan-tags .scan-lines{position:absolute;inset:0;pointer-events:none;overflow:visible}
+.scan-lines line{stroke:rgb(var(--cyan-rgb)/.45);stroke-width:1}
+.scan-lines line.on{stroke:var(--accent);stroke-width:1.5}
+.scan-dot{position:absolute;left:0;top:0;width:24px;height:24px;margin:-12px 0 0 -12px;border:0;padding:0;background:transparent;cursor:pointer;pointer-events:auto;transition:opacity .25s}
+.scan-dot::before{content:"";position:absolute;inset:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 0 3px rgb(var(--cyan-rgb)/.22),0 0 12px rgb(var(--cyan-rgb)/.8)}
+.scan-dot.on::before{background:var(--accent);box-shadow:0 0 0 4px rgb(var(--accent-rgb)/.3),0 0 14px rgb(var(--accent-rgb)/.9)}
+.scan-dot.off,.scan-tag.off{opacity:0;pointer-events:none}
+.scan-tag{position:absolute;left:0;top:0;font-family:var(--mono);font-size:12px;color:var(--ink);background:rgb(7 9 12/.75);border:1px solid rgb(var(--cyan-rgb)/.35);padding:4px 8px;border-radius:6px;white-space:nowrap;backdrop-filter:blur(4px);cursor:pointer;pointer-events:auto;transition:opacity .25s,border-color .2s;line-height:1.3}
+.scan-tag:hover,.scan-tag.on{border-color:var(--accent)}
+.scan-tag em{color:var(--muted);font-style:normal;margin-right:6px}
+.scan-tag.on em{color:var(--accent)}
+.scan-tag .d{font-style:normal;margin-left:6px}
+.scan-tag .d.good,.scan-info .good{color:var(--good)}.scan-tag .d.bad,.scan-info .bad{color:var(--bad)}.scan-tag .d.neutral,.scan-info .neutral{color:var(--cyan)}.scan-tag .d.flat{color:var(--muted)}
+.scan-info{z-index:4;position:absolute;left:50%;bottom:76px;transform:translateX(-50%);width:min(400px,calc(100% - 24px));background:rgb(10 13 16/.92);backdrop-filter:blur(10px);border:1px solid rgb(var(--accent-rgb)/.35);border-radius:var(--r);padding:8px 8px 10px 14px;font-size:13px;color:var(--muted)}
+.scan-info .hd{display:flex;align-items:baseline;gap:12px}
+.scan-info .hd b{color:var(--accent);font:500 12px var(--mono)}
+.scan-info .big{font:22px var(--mono);color:var(--ink);flex:1}
+.scan-info .big small{font-size:12px;color:var(--muted);margin-left:4px}
+.scan-info .x{background:none;border:0;color:var(--muted);font-size:22px;cursor:pointer;min-width:44px;min-height:44px}
+.scan-info .meta{display:flex;flex-wrap:wrap;gap:4px 14px}
+.scan-info .meta b{font-family:var(--mono);font-weight:500;color:var(--ink-2)}
+.scan-info .meta i{font-style:normal;font-family:var(--mono)}
+.scan-info .warn{color:var(--warn)}
+.scan-estreito .scan-info{top:56px;bottom:auto}
+
+/* Capítulos fixos (momento) */
+#avaliacao{--h:2;align-items:flex-start}
+.chapters{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:56px;align-items:start}
+.ch-list{display:grid;gap:0}
+.ch{min-height:27svh;padding:26px 0 26px 26px;border-left:2px solid var(--line-2);display:grid;align-content:start;gap:10px;transition:border-color .3s}
+.ch .n{font:500 14px var(--mono);color:var(--muted);transition:color .3s}
+.ch h3{color:var(--ink-2);transition:color .3s}
+.ch p{color:var(--muted);max-width:44ch}
+.ch.on{border-color:var(--accent)}
+.ch.on .n{color:var(--accent)}
+.ch.on h3{color:var(--ink)}
+.ch-stage{position:sticky;top:calc(var(--nav) + 32px);aspect-ratio:1400/1059;border-radius:var(--r-lg);overflow:hidden;border:1px solid var(--line-2);background:var(--bg-2);box-shadow:0 40px 80px -40px #000}
+.ch-stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top left;opacity:0;transform:scale(1.015);transition:opacity .5s var(--ease),transform .7s var(--ease)}
+.ch-stage img.phone{object-fit:contain;object-position:center;padding:22px 0;background:radial-gradient(50% 60% at 50% 50%,rgb(var(--accent-rgb)/.08),transparent),var(--bg-2)}
+.ch-stage img.on{opacity:1;transform:none}
+.ch-img{display:none}
+
+/* Câmera */
+.phones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2vw,28px)}
+.phone{border-radius:28px;padding:8px;background:#1b1f23;border:1px solid var(--line-2);box-shadow:0 40px 70px -40px #000;overflow:hidden}
+.phone .scr{border-radius:21px;overflow:hidden;aspect-ratio:620/1100}
+.phone img{width:100%;height:100%;object-fit:cover;object-position:top;transition:transform .5s var(--ease)}
+.phone:hover img{transform:scale(1.025)}
+.split{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:clamp(32px,5vw,72px);align-items:center}
+.split.rev{grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr)}
+.split .s-head{margin-bottom:0}
+.points{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:14px}
+.points li{display:grid;grid-template-columns:24px 1fr;gap:12px;color:var(--ink-2)}
+.points li::before{content:"";width:8px;height:8px;margin:9px 0 0 6px;border-radius:2px;background:var(--accent)}
+.points b{color:var(--ink);font-weight:600}
+
+/* Quadro de app */
+.app-frame{border-radius:var(--r-lg);border:1px solid var(--line-2);background:var(--bg-2);overflow:hidden;box-shadow:0 50px 90px -50px #000}
+.app-bar{display:flex;align-items:center;gap:8px;height:40px;padding:0 16px;border-bottom:1px solid var(--line);font:500 13px var(--mono);color:var(--muted)}
+.app-bar i{width:10px;height:10px;border-radius:50%;background:var(--surface-3)}
+.app-bar span{margin-left:10px}
+.shot{overflow:hidden}
+.shot img{width:100%;transition:transform .6s var(--ease)}
+.app-frame:hover .shot img{transform:scale(1.02)}
+
+/* Tabela comparativa ao vivo */
+.cmp{padding:16px clamp(16px,2.2vw,28px) 14px}
+.cmp-top{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.cmp-top h3{font-size:22px}
+.legend{display:flex;gap:16px;font-size:14px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:7px}
+.legend i{width:10px;height:10px;border-radius:3px}
+.tbl{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+thead th{font:500 13px var(--mono);color:var(--muted)}
+td{font-family:var(--mono);color:var(--ink-2)}
+td:first-child{font-family:var(--font);color:var(--ink);font-weight:500}
+td.u{color:var(--muted);font-size:13px}
+.pill{display:inline-block;min-width:64px;padding:3px 9px;border-radius:999px;font-size:14px;text-align:center}
+.good{background:rgb(52 211 153/.14);color:var(--good)}.bad{background:rgb(255 95 95/.14);color:var(--bad)}.neutral{background:rgb(var(--cyan-rgb)/.12);color:var(--cyan)}
+.obj{display:flex;gap:8px;flex-wrap:wrap}
+.cmp-note{margin-top:16px;font-size:15px;color:var(--muted);max-width:70ch}
+
+/* Comando: critérios */
+.crit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
+.crit div{padding:18px;border-radius:var(--r);background:var(--bg-2);border:1px solid var(--line)}
+.crit b{display:block;font:600 16px var(--display);margin-bottom:6px}
+.crit p{font-size:15px;color:var(--muted);line-height:1.5}
+.crit .t-bad b{color:var(--bad)}.crit .t-warn b{color:var(--warn)}.crit .t-good b{color:var(--good)}
+
+/* Relatório */
+.paper-wrap{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.82fr);gap:20px;align-items:end}
+.paper{border-radius:var(--r);overflow:hidden;box-shadow:0 40px 80px -40px #000;max-height:640px}
+.paper img{transition:transform .6s var(--ease)}
+.paper:hover img{transform:scale(1.02)}
+.wa{background:#0b141a;border-radius:var(--r-lg);border:1px solid var(--line-2);padding:16px;display:grid;gap:10px}
+.wa-h{display:flex;align-items:center;gap:10px;font-size:15px;font-weight:600;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.wa-h img{width:28px;height:28px}
+.wa-msg{background:#005c4b;color:#e9edef;border-radius:10px 2px 10px 10px;padding:10px 12px;font-size:14.5px;line-height:1.5;justify-self:end}
+.wa-msg small{display:block;text-align:right;color:#a7c6bf;font-size:12px;margin-top:4px}
+.copy-btn{justify-self:start}
+
+/* Equipe */
+.team{padding:20px clamp(16px,2.2vw,26px) 22px;display:grid;gap:16px}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.kpis div{padding:14px;border-radius:var(--r);background:var(--surface);border:1px solid var(--line)}
+.kpis small{display:block;font-size:13px;color:var(--muted)}
+.kpis b{font:500 28px/1.3 var(--mono)}
+.kpis b.a{color:var(--accent)}
+.who{display:flex;align-items:center;gap:10px}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;font:600 13px var(--font);background:var(--accent-soft);color:var(--accent);border:1px solid rgb(var(--accent-rgb)/.25)}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font:500 12px var(--font)}
+.tag.w{background:rgb(255 181 71/.14);color:var(--warn)}
+
+/* Fechamento (palavra) */
+.close{--h:1;text-align:left;background:radial-gradient(50% 60% at 80% 60%,rgb(var(--accent-rgb)/.08),transparent 70%),var(--bg)}
+.close-word{font:700 clamp(96px,19vw,300px)/.86 var(--display);letter-spacing:-.05em;color:var(--accent);margin:0 0 36px -0.04em}
+.close-row{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;flex-wrap:wrap}
+.close-row h2{max-width:16ch}
+
+/* Rodapé escuro */
+footer{background:#050607;border-top:1px solid var(--line);padding:56px 0 36px;font-size:15px}
+.f-grid{display:grid;grid-template-columns:1.4fr repeat(2,1fr);gap:32px}
+.f-grid h3{font-size:15px;color:var(--muted);font-family:var(--font);font-weight:500;margin-bottom:12px}
+.f-grid ul{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.f-grid ul a{display:inline-flex;min-height:44px;align-items:center;text-decoration:none;color:var(--ink-2)}
+.f-grid ul a:hover{color:var(--ink)}
+.f-base{margin-top:40px;padding-top:22px;border-top:1px solid var(--line);color:var(--muted);font-size:14px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+
+/* Entrada do herói */
+[data-enter] .e{opacity:0;transform:translateY(14px);animation:up .8s var(--ease) forwards}
+[data-enter] .e:nth-child(2){animation-delay:.08s}[data-enter] .e:nth-child(3){animation-delay:.16s}[data-enter] .e:nth-child(4){animation-delay:.24s}
+[data-enter] .studio.e{animation-delay:.2s}
+@keyframes up{to{opacity:1;transform:none}}
+
+@media (max-width:1180px){.crit{grid-template-columns:minmax(0,1fr);gap:8px}.crit div{padding:12px 14px}}
+@media (max-width:900px){
+  .hero-grid,.split,.split.rev,.chapters,.paper-wrap{grid-template-columns:minmax(0,1fr)}
+  .studio{height:62svh;min-height:480px}
+  .chapters{gap:0}
+  .ch-stage{position:relative;top:0;order:-1;margin-bottom:24px}
+  .ch{min-height:0;padding:18px 0 18px 22px}
+  #avaliacao{--h:1}
+  .split.rev>.s-head{order:-1}
+  .paper{max-height:520px}
+}
+@media (max-width:860px){
+  .nav-links{display:none}.menu-btn{display:grid;place-items:center}
+  .crit{grid-template-columns:minmax(0,1fr)}
+  .f-grid{grid-template-columns:1fr 1fr}.f-grid>div:first-child{grid-column:1/-1}
+}
+@media (max-width:600px){
+  main>section{padding:calc(var(--nav) + 28px) 0 56px}
+  .phones{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .phones .phone:first-child{display:none}
+  .actions .btn{width:100%}
+  .studio{height:68svh;min-height:500px}
+  .seg button{padding:0 10px}
+  .studio-ctrl .seg.v{display:none}
+  th,td{padding:11px 8px;font-size:14px}
+  .pill{min-width:54px}
+  #cmp th:nth-child(3),#cmp td:nth-child(3),#cmp th:nth-child(4),#cmp td:nth-child(4){display:none}
+  .kpis b{font-size:22px}.kpis div{padding:10px}.kpis small{font-size:12px;line-height:1.3}
+  .close-row .btn{width:100%}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  [data-enter] .e{opacity:1;transform:none}
+}
+</style>
+</head>
+<body>
+<!-- deal: kind software · palette: cores do cliente (JFF) · type Outfit/Inter/JetBrains Mono · hero split com o estúdio 3D real (WebGL, o único efeito) · nav-cards · footer-dark · close-word · surface-pairs · buttons tonal · moment pinned-chapters -->
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#topo" aria-label="Body Scan, início">
+      <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#0b0d06" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="8.5" r="1.6"/><path d="M12 10.5v4M9 12.5h6M10.5 17.5 12 14.5l1.5 3"/></svg></span>
+      Body Scan
+    </a>
+    <nav class="nav-links" aria-label="Principal">
+      <div class="nav-more">
+        <button type="button" aria-expanded="false" aria-controls="recursos">Recursos <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="nav-cards" id="recursos" hidden>
+          <a href="#avaliacao"><b>Avaliação guiada</b><span>Medidas, bioimpedância, fotos, postura e metas.</span></a>
+          <a href="#camera"><b>Câmera guiada</b><span>Frente, lado e costas com disparo automático.</span></a>
+          <a href="#ficha"><b>Comparativo</b><span>Verde ou vermelho conforme o objetivo do aluno.</span></a>
+          <a href="#comando"><b>Centro de Comando</b><span>Quem atender primeiro, e por quê.</span></a>
+        </div>
+      </div>
+      <a href="#relatorio">Relatório</a>
+      <a href="#equipe">Equipe</a>
+      <a class="btn btn-primary" href="https://eiziel.github.io/body-scan-app/" rel="noopener">Abrir o Body Scan</a>
+    </nav>
+    <button class="menu-btn" type="button" aria-expanded="false" aria-controls="menu-cel" aria-label="Abrir menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  </div>
+</header>
+<div class="mobile-menu" id="menu-cel" hidden>
+  <a href="#avaliacao">Avaliação guiada</a>
+  <a href="#camera">Câmera guiada</a>
+  <a href="#ficha">Comparativo</a>
+  <a href="#comando">Centro de Comando</a>
+  <a href="#relatorio">Relatório</a>
+  <a href="#equipe">Equipe</a>
+  <a class="btn btn-primary" href="https://eiziel.github.io/body-scan-app/" rel="noopener">Abrir o Body Scan</a>
+</div>
+
+<main id="conteudo">
+  <section class="hero" id="topo" data-enter aria-labelledby="h1">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <h1 class="e" id="h1">Avaliação física completa para personal trainers</h1>
+        <p class="lead e">Do PAR-Q ao relatório: medidas, bioimpedância, fotos, postura e evolução de cada aluno no mesmo lugar. As 14 medidas viram um corpo em 3D que você gira e compara com a avaliação anterior.</p>
+        <div class="actions e">
+          <a class="btn btn-primary" href="https://eiziel.github.io/body-scan-app/" rel="noopener">Abrir o Body Scan <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+          <a class="btn btn-tonal" href="#avaliacao">Ver as etapas</a>
+        </div>
+        <p class="facts e"><span><i></i>14 medidas no 3D</span><span><i></i>3 fotos guiadas</span><span><i></i>Relatório em PDF</span></p>
+      </div>
+      <div class="studio e" id="studio">
+        <div class="studio-hud"><span>Estúdio 3D · <b>24/11/2026</b><br>166 cm · 71,2 kg</span><span>Aluna de exemplo</span></div>
+        <div class="studio-ctrl">
+          <div class="seg" role="group" aria-label="Comparação"><button type="button" data-modo="atual" aria-pressed="true">Atual</button><button type="button" data-modo="comparar" aria-pressed="false">vs 06/10</button></div>
+          <div class="seg v" role="group" aria-label="Vista"><button type="button" data-vista="frente" aria-pressed="false">Frente</button><button type="button" data-vista="lado" aria-pressed="false">Lado</button><button type="button" data-vista="costas" aria-pressed="false">Costas</button></div>
+          <div class="seg" role="group" aria-label="Laser"><button type="button" id="varrer" aria-pressed="false">Escanear</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="avaliacao" aria-labelledby="av-t">
+    <div class="wrap">
+      <div class="s-head">
+        <h2 id="av-t">Uma avaliação guiada, do cadastro às metas</h2>
+        <p class="lead">Cinco etapas na ordem em que você trabalha. Cada número é conferido ao sair do campo, e um valor impossível impede concluir.</p>
+      </div>
+      <div class="chapters">
+        <div class="ch-list">
+          <article class="ch on" data-i="0"><span class="n">01</span><h3>Medidas e dobras</h3><p>Perímetros com o método de cada um (fita, foto ou scanner) e o valor anterior no campo. Dobras por Pollock 3 ou 7, com o percentual na hora.</p><div class="ch-img"><img src="img/etapa-medidas.webp" alt="Etapa de medidas com peso de 785 kg marcado para corrigir" width="1400" height="1059" loading="lazy"></div></article>
+          <article class="ch" data-i="1"><span class="n">02</span><h3>Bioimpedância lançada à mão</h3><p>Marque jejum, treino, bexiga e álcool. O sistema diz se a leitura é comparável e mostra gordura, visceral, água e idade metabólica em faixas.</p><div class="ch-img"><img src="img/etapa-bio.webp" alt="Etapa de bioimpedância com condições e faixas de referência" width="1400" height="1059" loading="lazy"></div></article>
+          <article class="ch" data-i="2"><span class="n">03</span><h3>Fotos e scan</h3><p>Frente, lado e costas com a câmera guiada. A silhueta e a altura do aluno estimam os perímetros, e você ajusta as linhas.</p><div class="ch-img phone-img"><img src="img/cam-etapa.webp" alt="Etapa de fotos no celular com o botão Abrir câmera" width="620" height="1294" loading="lazy"></div></article>
+          <article class="ch" data-i="3"><span class="n">04</span><h3>Postura</h3><p>Pontos anatômicos colocados pela silhueta, linha de prumo e ângulos em graus e centímetros. Os desvios saem com grau leve, moderado ou acentuado.</p><div class="ch-img"><img src="img/etapa-postura.webp" alt="Análise postural com pontos nos ombros, pelve e joelhos" width="1400" height="1059" loading="lazy"></div></article>
+          <article class="ch" data-i="4"><span class="n">05</span><h3>Restrições e metas</h3><p>Restrições para o treino, observações e a meta até a próxima avaliação. A conferência final lista o que falta com o botão Ir ao campo.</p><div class="ch-img"><img src="img/etapa-analise.webp" alt="Etapa final com restrições, metas e conferência dos dados" width="1400" height="1059" loading="lazy"></div></article>
+        </div>
+        <div class="ch-stage" aria-hidden="true">
+          <img class="on" src="img/etapa-medidas.webp" alt="" width="1400" height="1059">
+          <img src="img/etapa-bio.webp" alt="" width="1400" height="1059" loading="lazy">
+          <img class="phone" src="img/cam-etapa.webp" alt="" width="620" height="1294" loading="lazy">
+          <img src="img/etapa-postura.webp" alt="" width="1400" height="1059" loading="lazy">
+          <img src="img/etapa-analise.webp" alt="" width="1400" height="1059" loading="lazy">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="s-alt" id="camera" aria-labelledby="cam-t">
+    <div class="wrap split">
+      <div class="s-head">
+        <h2 id="cam-t">Três fotos, e a câmera conduz o aluno</h2>
+        <p class="lead">Apoie o celular na altura do umbigo, a uns 2,5 m. O Body Scan fala com o aluno em português e tira cada foto sozinho.</p>
+        <ul class="points">
+          <li><span><b>Orienta por voz</b>, como “afaste um pouco os braços”.</span></li>
+          <li><span><b>Conta 3, 2, 1</b> quando o corpo está inteiro no quadro.</span></li>
+          <li><span><b>Mostra a revisão</b> de frente, lado e costas antes de salvar.</span></li>
+        </ul>
+      </div>
+      <div class="phones">
+        <div class="phone"><div class="scr"><img src="img/cam-orienta.webp" alt="Câmera pedindo para afastar os braços" width="620" height="1294" loading="lazy"></div></div>
+        <div class="phone"><div class="scr"><img src="img/cam-contagem.webp" alt="Contagem regressiva com o número 3 sobre o corpo" width="620" height="1294" loading="lazy"></div></div>
+        <div class="phone"><div class="scr"><img src="img/cam-revisao.webp" alt="Revisão das fotos de frente, lado e costas" width="620" height="1294" loading="lazy"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="ficha" aria-labelledby="fi-t">
+    <div class="wrap">
+      <div class="s-head">
+        <h2 id="fi-t">O comparativo pinta cada medida pelo objetivo do aluno</h2>
+        <p class="lead">No emagrecimento, peso caindo é verde. Na hipertrofia, braço crescendo é verde. Troque o objetivo e veja a tabela mudar.</p>
+      </div>
+      <div class="app-frame">
+        <div class="app-bar"><i></i><i></i><i></i><span>Ficha · Comparativo das últimas 4 avaliações</span></div>
+        <div class="cmp">
+          <div class="cmp-top">
+            <div class="seg obj" role="group" aria-label="Objetivo do aluno"><button type="button" data-obj="emagrecimento" aria-pressed="true">Emagrecimento</button><button type="button" data-obj="hipertrofia" aria-pressed="false">Hipertrofia</button></div>
+            <div class="legend"><span><i style="background:var(--good)"></i>Melhorou</span><span><i style="background:var(--bad)"></i>Piorou</span><span><i style="background:var(--cyan)"></i>Neutro</span></div>
+          </div>
+          <div class="tbl"><table id="cmp"><thead><tr><th>Medida</th><th>02/06</th><th>04/08</th><th>06/10</th><th>24/11</th><th>Variação</th></tr></thead><tbody></tbody></table></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="s-alt" id="comando" aria-labelledby="co-t">
+    <div class="wrap split rev">
+      <div class="app-frame">
+        <div class="app-bar"><i></i><i></i><i></i><span>Centro de Comando</span></div>
+        <div class="shot"><img src="img/comando.webp" alt="Centro de Comando com prontidão da carteira, indicadores e fila de prioridade" width="1600" height="1241" loading="lazy"></div>
+      </div>
+      <div class="s-head">
+        <h2 id="co-t">O Centro de Comando diz quem atender primeiro</h2>
+        <p class="lead">A carteira inteira numa tela. Cada aluno ativo recebe pontos pelo que está registrado e entra na fila com o motivo e a próxima ação.</p>
+        <div class="crit">
+          <div class="t-bad"><b>Saúde</b><p>PAR-Q positivo sem liberação, dor 7 ou mais, restrição.</p></div>
+          <div class="t-warn"><b>Prazos</b><p>Reavaliação após 45 dias, anamnese com mais de 6 meses.</p></div>
+          <div class="t-good"><b>Evolução</b><p>Piora, assimetria acima de 5%, desvio acentuado.</p></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="relatorio" aria-labelledby="re-t">
+    <div class="wrap split">
+      <div class="s-head">
+        <h2 id="re-t">Relatório em PDF e resumo pronto para o WhatsApp</h2>
+        <p class="lead">Escolha as seções, imprima ou salve em PDF para entregar ao aluno. O resumo em frases vai por WhatsApp com um toque, e cada impressão fica registrada.</p>
+        <button class="btn btn-tonal copy-btn" type="button" id="copiar">Copiar o resumo de exemplo</button>
+      </div>
+      <div class="paper-wrap">
+        <div class="paper"><img src="img/relatorio.webp" alt="Relatório da avaliação com peso, gordura, massa magra, cintura e resumo" width="1000" height="1417" loading="lazy"></div>
+        <div class="wa" aria-label="Resumo enviado pelo WhatsApp">
+          <div class="wa-h"><span class="av">MC</span>Mariana Costa</div>
+          <p class="wa-msg" id="resumo">Em 6 meses, o peso caiu 7,2 kg. A perda veio de gordura (7,1 kg a menos) e a massa magra foi preservada. A cintura diminuiu 8,8 cm.<small>09:14</small></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="s-alt" id="equipe" aria-labelledby="eq-t">
+    <div class="wrap split rev">
+      <div class="app-frame">
+        <div class="app-bar"><i></i><i></i><i></i><span>Personais · dezembro de 2026</span></div>
+        <div class="team">
+          <div class="kpis"><div><small>Avaliações no mês</small><b class="a">12</b></div><div><small>Alunos ativos</small><b>38</b></div><div><small>Reavaliação atrasada</small><b>3</b></div></div>
+          <div class="tbl"><table><thead><tr><th>Personal</th><th>Alunos</th><th>Avaliações</th><th>Atrasadas</th></tr></thead><tbody>
+            <tr><td><span class="who"><span class="av">AS</span>Ana Souza</span></td><td>14</td><td>5</td><td>0</td></tr>
+            <tr><td><span class="who"><span class="av">BL</span>Bruno Lima</span></td><td>11</td><td>4</td><td><span class="tag w">2</span></td></tr>
+            <tr><td><span class="who"><span class="av">CR</span>Carla Reis</span></td><td>13</td><td>3</td><td><span class="tag w">1</span></td></tr>
+          </tbody></table></div>
+        </div>
+      </div>
+      <div class="s-head">
+        <h2 id="eq-t">Uma conta para a equipe de personais</h2>
+        <p class="lead">Entre com e-mail e senha em qualquer aparelho. Você convida cada personal pelo WhatsApp, e cada um vê só os próprios alunos.</p>
+        <ul class="points">
+          <li><span><b>O responsável vê a carteira de todos</b>, só para leitura.</span></li>
+          <li><span><b>Avaliações por mês</b> de cada personal, com planilha para baixar.</span></li>
+          <li><span><b>Registro de cada ação</b>: criações, alterações, fotos e backups.</span></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="close" aria-labelledby="cl-t">
+    <div class="wrap">
+      <p class="close-word" aria-hidden="true">Avalie.</p>
+      <div class="close-row">
+        <h2 id="cl-t">A próxima avaliação já começa com o histórico do aluno</h2>
+        <a class="btn btn-primary" href="https://eiziel.github.io/body-scan-app/" rel="noopener">Abrir o Body Scan <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="f-grid">
+      <div><a class="brand" href="#topo"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#0b0d06" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2"/><circle cx="12" cy="8.5" r="1.6"/><path d="M12 10.5v4M9 12.5h6M10.5 17.5 12 14.5l1.5 3"/></svg></span>Body Scan</a><p class="muted" style="margin-top:14px;max-width:36ch">Avaliação física para personal trainers. Roda no navegador do computador e do celular.</p></div>
+      <div><h3>Produto</h3><ul><li><a href="#avaliacao">Avaliação guiada</a></li><li><a href="#camera">Câmera guiada</a></li><li><a href="#ficha">Comparativo</a></li><li><a href="#comando">Centro de Comando</a></li></ul></div>
+      <div><h3>Mais</h3><ul><li><a href="#relatorio">Relatório</a></li><li><a href="#equipe">Equipe</a></li><li><a href="https://eiziel.github.io/body-scan-app/" rel="noopener">Abrir o app</a></li></ul></div>
+    </div>
+    <div class="f-base"><span>© 2026 Body Scan</span><span>O corpo em 3D é gerado pelas medidas; não é um escaneamento do corpo real.</span></div>
+  </div>
+</footer>
+
+<script src="../vendor/three.min.js" defer></script>
+<script src="js/body3d.js" defer></script>
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* menus */
+const mb=$('.nav-more>button'),cards=$('#recursos');
+mb.addEventListener('click',()=>{const o=mb.getAttribute('aria-expanded')!=='true';mb.setAttribute('aria-expanded',o);cards.hidden=!o});
+document.addEventListener('click',e=>{if(!e.target.closest('.nav-more')){mb.setAttribute('aria-expanded','false');cards.hidden=true}});
+cards.addEventListener('click',e=>{if(e.target.closest('a')){mb.setAttribute('aria-expanded','false');cards.hidden=true}});
+const menu=$('.menu-btn'),mm=$('#menu-cel');
+const setMenu=o=>{menu.setAttribute('aria-expanded',o);menu.setAttribute('aria-label',o?'Fechar menu':'Abrir menu');mm.hidden=!o;document.body.style.overflow=o?'hidden':''};
+menu.addEventListener('click',()=>setMenu(menu.getAttribute('aria-expanded')!=='true'));
+mm.addEventListener('click',e=>{if(e.target.closest('a'))setMenu(false)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){setMenu(false);mb.setAttribute('aria-expanded','false');cards.hidden=true}});
+
+/* comparativo ao vivo (regra de cores do app) */
+const LIN=[['Peso','kg','peso',[78.4,75.1,72.6,71.2]],['Gordura','%','gordura',[34.2,31.6,29.1,27.6]],['Massa magra','kg','massaMagra',[51.6,51.4,51.5,51.5]],['Cintura','cm','cintura',[84,80.5,77,75.2]],['Quadril','cm','quadril',[108,105.5,103,101.5]],['Braço dir.','cm','bracoD',[31.5,31,30.6,30.5]],['Coxa dir.','cm','coxaD',[62,60.5,59,58.4]]];
+const SEMPRE={gordura:'down',massaGorda:'down',cintura:'down',abdomen:'down',massaMagra:'up'};
+const MUSC=['ombros','torax','bracoD','bracoE','antebracoD','antebracoE','coxaD','coxaE','panturrilhaD','panturrilhaE'];
+const direcao=(k,obj)=>SEMPRE[k]||(obj==='emagrecimento'&&['peso','imc','quadril'].includes(k)?'down':obj==='hipertrofia'&&(MUSC.includes(k)||k==='peso')?'up':'neutral');
+const classe=(k,obj,d)=>{if(d===null||Math.abs(d)<1e-9)return'flat';const r=direcao(k,obj);if(r==='neutral')return'neutral';return(r==='down'?d<0:d>0)?'good':'bad'};
+window.Store={classe};
+const nf=v=>v.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1});
+const desenha=obj=>{$('#cmp tbody').innerHTML=LIN.map(([t,u,k,vs])=>{const d=+(vs[3]-vs[0]).toFixed(1);return`<tr><td>${t} <span class="u muted">${u}</span></td>${vs.map(v=>`<td>${nf(v)}</td>`).join('')}<td><span class="pill ${classe(k,obj,d)}">${d>0?'+':d<0?'−':'±'}${nf(Math.abs(d))}</span></td></tr>`}).join('')};
+desenha('emagrecimento');
+$$('[data-obj]').forEach(b=>b.addEventListener('click',()=>{$$('[data-obj]').forEach(x=>x.setAttribute('aria-pressed',x===b));desenha(b.dataset.obj)}));
+
+/* copiar resumo */
+$('#copiar').addEventListener('click',async e=>{const b=e.currentTarget;try{await navigator.clipboard.writeText($('#resumo').firstChild.textContent.trim());b.textContent='Resumo copiado'}catch(_){b.textContent='Não foi possível copiar'}setTimeout(()=>b.textContent='Copiar o resumo de exemplo',2200)});
+
+/* capítulos fixos: a tela acompanha a etapa em leitura */
+const chs=$$('.ch'),imgs=$$('.ch-stage img');
+const ativa=i=>{chs.forEach((c,j)=>c.classList.toggle('on',j===i));imgs.forEach((m,j)=>m.classList.toggle('on',j===i))};
+const io=new IntersectionObserver(es=>{es.forEach(e=>{if(e.isIntersecting)ativa(+e.target.dataset.i)})},{rootMargin:'-45% 0px -45% 0px'});
+chs.forEach(c=>io.observe(c));
+
+/* estúdio 3D real do app */
+const P={"atual":{"altura":166,"perimetros":{"pescoco":{"v":32.8,"metodo":"Fita m\u00e9trica"},"ombros":{"v":102,"metodo":"Fita m\u00e9trica"},"torax":{"v":92.5,"metodo":"Fita m\u00e9trica"},"cintura":{"v":75.2,"metodo":"Fita m\u00e9trica"},"abdomen":{"v":82,"metodo":"Fita m\u00e9trica"},"quadril":{"v":101.5,"metodo":"Fita m\u00e9trica"},"bracoD":{"v":30.5,"metodo":"Fita m\u00e9trica"},"bracoE":{"v":30.3,"metodo":"Fita m\u00e9trica"},"antebracoD":{"v":24.5,"metodo":"Fita m\u00e9trica"},"antebracoE":{"v":24.4,"metodo":"Fita m\u00e9trica"},"coxaD":{"v":58.4,"metodo":"Fita m\u00e9trica"},"coxaE":{"v":58.1,"metodo":"Fita m\u00e9trica"},"panturrilhaD":{"v":37.9,"metodo":"Fita m\u00e9trica"},"panturrilhaE":{"v":37.8,"metodo":"Fita m\u00e9trica"}}},"anterior":{"altura":166,"perimetros":{"pescoco":{"v":33,"metodo":"Fita m\u00e9trica"},"ombros":{"v":102.5,"metodo":"Fita m\u00e9trica"},"torax":{"v":93,"metodo":"Fita m\u00e9trica"},"cintura":{"v":77,"metodo":"Fita m\u00e9trica"},"abdomen":{"v":84.5,"metodo":"Fita m\u00e9trica"},"quadril":{"v":103,"metodo":"Fita m\u00e9trica"},"bracoD":{"v":30.6,"metodo":"Fita m\u00e9trica"},"bracoE":{"v":30.4,"metodo":"Fita m\u00e9trica"},"antebracoD":{"v":24.6,"metodo":"Fita m\u00e9trica"},"antebracoE":{"v":24.4,"metodo":"Fita m\u00e9trica"},"coxaD":{"v":59,"metodo":"Fita m\u00e9trica"},"coxaE":{"v":58.6,"metodo":"Fita m\u00e9trica"},"panturrilhaD":{"v":38,"metodo":"Fita m\u00e9trica"},"panturrilhaE":{"v":37.8,"metodo":"Fita m\u00e9trica"}}}};
+const studio=$('#studio');
+const still=()=>{studio.insertAdjacentHTML('afterbegin','<img class="studio-still" src="img/ficha.webp" alt="Estúdio 3D do Body Scan com as medidas da aluna">')};
+addEventListener('load',()=>{
+  if(!window.THREE||!window.Body3D||!Body3D.temWebGL()){still();return}
+  const v=Body3D.create(studio,{sexo:'F',atual:P.atual,anterior:P.anterior,objetivo:'emagrecimento'});
+  $$('[data-modo]').forEach(b=>b.addEventListener('click',()=>{$$('[data-modo]').forEach(x=>x.setAttribute('aria-pressed',x===b));v.setMode(b.dataset.modo)}));
+  $$('[data-vista]').forEach(b=>b.addEventListener('click',()=>{const on=b.getAttribute('aria-pressed')!=='true';$$('[data-vista]').forEach(x=>x.setAttribute('aria-pressed',on&&x===b));if(on)v.setView(b.dataset.vista);else v.toggle()}));
+  const vb=$('#varrer');if(reduce)vb.closest('.seg').hidden=true;
+  vb.addEventListener('click',()=>v.scan());
+});
+}
+</script>
+</body>
+</html>
