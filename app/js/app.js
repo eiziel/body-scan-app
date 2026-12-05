@@ -64,7 +64,7 @@
 
   /* ---------- Shell ---------- */
   /* Ao sair da conta: no site publicado vai para a página de apresentação; no computador só recarrega */
-  function aposSair() { if (/github\.io$/.test(location.hostname)) location.replace(new URL("site/", location.href.split("#")[0]).href); else location.reload(); }
+  function aposSair() { if (/github\.io$/.test(location.hostname)) location.replace(new URL("../", location.href.split("#")[0]).href); else location.reload(); }
   function shell() {
     const prof = S.db.profissional;
     $("#app").innerHTML = `
