@@ -216,7 +216,14 @@
       junto.auditoria.sort((a, b) => (b.ts || "").localeCompare(a.ts || ""));
       db = junto; NUV.visao = v;
     },
-    profissionais: async () => ok(await NUV.cli.from("perfis").select("id,nome,email,papel,ativo").order("criado_em"))
+    profissionais: async () => ok(await NUV.cli.from("perfis").select("id,nome,email,papel,ativo").order("criado_em")),
+    // Painel dos personais (master): os dados de cada profissional separados, só para leitura.
+    carteiras: async () => {
+      if (NUV.visao === "meu" && (NUV.timer || NUV.enviando)) { clearTimeout(NUV.timer); NUV.timer = null; await enviarNuvem(); }
+      const [wss, perfis] = await Promise.all([NUV.cli.from("workspaces").select("dono,dados,atualizado_em").then(ok), NUV.cli.from("perfis").select("id,nome,email,papel,ativo,telefone,criado_em").order("criado_em").then(ok)]);
+      const porDono = new Map(wss.map((w) => [w.dono, w]));
+      return perfis.map((p) => { const w = porDono.get(p.id); return Object.assign({}, p, { voce: p.id === NUV.user.id, atualizadoEm: w ? w.atualizado_em : null, db: normaliza(w && w.dados ? JSON.parse(JSON.stringify(w.dados)) : empty()) }); });
+    }
   };
 
   /* Decide o modo e prepara os dados. Devolve { modo, precisa: null | "criar-pin" | "pin" } */

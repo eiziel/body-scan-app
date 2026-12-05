@@ -79,7 +79,7 @@
             <a href="#/alunos" data-nav="alunos">${ic("alunos")}Alunos</a>
             <a href="#/avaliar" data-nav="avaliar">${ic("scan")}Nova avaliação</a>
             <div class="nav-label">Sistema</div>
-            ${S.nuvem && S.Nuvem.master ? `<a href="#/equipe" data-nav="equipe">${ic("equipe")}Equipe</a>` : ""}
+            ${S.nuvem && S.Nuvem.master ? `<a href="#/personais" data-nav="personais">${ic("radar")}Personais</a><a href="#/equipe" data-nav="equipe">${ic("equipe")}Equipe</a>` : ""}
             <a href="#/auditoria" data-nav="auditoria">${ic("log")}Auditoria</a>
             <a href="#/config" data-nav="config">${ic("config")}Configurações</a>
           </nav>
@@ -123,7 +123,7 @@
     const main = $("#conteudo");
     $("#side").classList.remove("open"); $("#menuBtn").setAttribute("aria-expanded", "false");
     $$(".nav a").forEach((a) => a.removeAttribute("aria-current"));
-    const navKey = { painel: "painel", comando: "comando", alunos: "alunos", aluno: "alunos", avaliar: "avaliar", avaliacao: "alunos", relatorio: "alunos", auditoria: "auditoria", config: "config", equipe: "equipe" }[parts[0]];
+    const navKey = { painel: "painel", comando: "comando", alunos: "alunos", aluno: "alunos", avaliar: "avaliar", avaliacao: "alunos", relatorio: "alunos", auditoria: "auditoria", config: "config", equipe: "equipe", personais: "personais" }[parts[0]];
     const na = $(`.nav a[data-nav="${navKey}"]`); if (na) na.setAttribute("aria-current", "page");
 
     let view;
@@ -147,9 +147,10 @@
       case "auditoria": view = Auditoria(); break;
       case "config": view = Config(); break;
       case "equipe": view = S.nuvem && S.Nuvem.master ? Equipe() : NaoEncontrado(); break;
+      case "personais": view = S.nuvem && S.Nuvem.master ? Personais() : NaoEncontrado(); break;
       default: view = NaoEncontrado();
     }
-    const soLeitura = S.nuvem && S.Nuvem.visao !== "meu" && parts[0] !== "equipe";
+    const soLeitura = S.nuvem && S.Nuvem.visao !== "meu" && parts[0] !== "equipe" && parts[0] !== "personais";
     main.innerHTML = `${soLeitura ? `<div class="visao-aviso" role="status">${ic("info")}<span><b>Visão geral, só leitura.</b> Você está vendo os alunos ${S.Nuvem.visao === "todos" ? "de todos os profissionais" : "de outro profissional"}. Para cadastrar ou editar, escolha <b>Meus alunos</b> no menu.</span></div>` : ""}<div class="view-enter">${view.html}</div>`;
     document.title = (view.title ? view.title + " · " : "") + "Body Scan";
     if (view.mount) view.mount(main);
@@ -1964,6 +1965,159 @@
       } };
   }
 
+  /* ---------- Personais (só a conta master): o que cada profissional faz, mês a mês ---------- */
+  const PP = { mes: "", prof: "todos", acao: "", dados: null, erro: "" };
+  const mesesAte = (fim, n) => { const [y, m] = fim.split("-").map(Number), out = []; for (let i = n - 1; i >= 0; i--) { const d = new Date(y, m - 1 - i, 1); out.push(d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")); } return out; };
+  const nomeMesCurto = (m) => new Date(m + "-15T12:00").toLocaleDateString("pt-BR", { month: "short" }).replace(".", "") + "/" + m.slice(2, 4);
+  const nomeMesLongo = (m) => new Date(m + "-15T12:00").toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const feita = (av) => av.status !== "rascunho";
+  const mesLocal = (iso) => { if (!iso) return ""; if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso.slice(0, 7); const d = new Date(iso); return isNaN(d) ? "" : d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+  const diasEntre = (a, b) => Math.round((new Date(b + "T12:00") - new Date(a + "T12:00")) / 864e5);
+  const quandoBR = (iso) => iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
+
+  // Números de um profissional num mês (avaliações contam quando não são rascunho, pela data da avaliação).
+  function resumoProf(p, mes) {
+    const d = p.db, hoje = hojeLocal();
+    const ativos = d.alunos.filter((a) => a.status !== "inativo");
+    const avs = d.avaliacoes.filter(feita);
+    const ultimaDe = new Map(); for (const av of avs) if (!ultimaDe.has(av.alunoId) || av.data > ultimaDe.get(av.alunoId)) ultimaDe.set(av.alunoId, av.data);
+    const atrasados = ativos.filter((a) => { const u = ultimaDe.get(a.id); return !u || diasEntre(u, hoje) > S.REAVALIAR_DIAS; }).length;
+    const ultimaAcao = [d.auditoria[0] && d.auditoria[0].ts, p.atualizadoEm].filter(Boolean).sort().pop() || null;
+    return {
+      alunos: d.alunos.length, ativos: ativos.length, atrasados,
+      novos: d.alunos.filter((a) => mesLocal(a.criadoEm) === mes).length,
+      avMes: avs.filter((a) => (a.data || "").startsWith(mes)).length,
+      avTotal: avs.length,
+      anMes: d.anamneses.filter((a) => (a.data || "").startsWith(mes)).length,
+      sesMes: d.sessoes.filter((s) => (s.data || "").startsWith(mes)).length,
+      rascunhos: d.avaliacoes.filter((a) => !feita(a)).length,
+      ultimaAcao, ultimaDe
+    };
+  }
+  const nomeProf = (p) => (p.nome || p.email) + (p.voce ? " (você)" : "");
+
+  function Personais() {
+    if (!PP.mes) PP.mes = hojeLocal().slice(0, 7);
+    return { title: "Personais", html: `
+      <header class="page-head"><div><p class="eyebrow">Conta master</p><h1>Personais</h1><p class="lead">Tudo o que cada personal faz: alunos, avaliações por mês, anamneses, treinos e o registro de cada ação. Só leitura.</p></div>
+        <div class="btn-row"><button type="button" class="btn" id="ppAtual">${ic("pulse")}Atualizar</button><button type="button" class="btn" id="ppCsv">${ic("download")}Baixar planilha</button></div></header>
+      <div class="card pp-filtros" role="search" aria-label="Filtros">
+        <div class="field"><label for="ppProf">Personal</label><select id="ppProf"><option value="todos">Todos os personais</option></select></div>
+        <div class="field"><label for="ppMes">Mês</label><input type="month" id="ppMes" value="${esc(PP.mes)}" max="${hojeLocal().slice(0, 7)}"></div>
+      </div>
+      <div id="ppCorpo"><div class="card"><p class="muted" style="margin:0">Carregando os dados dos personais…</p></div></div>`,
+      mount: (root) => {
+        const corpo = $("#ppCorpo", root), selProf = $("#ppProf", root), selMes = $("#ppMes", root);
+        const desenhar = () => {
+          const lista = PP.dados || [];
+          if (PP.prof !== "todos" && !lista.some((p) => p.id === PP.prof)) PP.prof = "todos";
+          selProf.innerHTML = `<option value="todos">Todos os personais</option>` + lista.map((p) => `<option value="${esc(p.id)}">${esc(nomeProf(p))}${p.ativo ? "" : " (desativado)"}</option>`).join("");
+          selProf.value = PP.prof;
+          corpo.innerHTML = conteudo(lista);
+          ligar();
+        };
+        const conteudo = (lista) => {
+          const mes = PP.mes, um = PP.prof !== "todos", sel = um ? lista.filter((p) => p.id === PP.prof) : lista;
+          const res = new Map(lista.map((p) => [p.id, resumoProf(p, mes)]));
+          const soma = (k) => sel.reduce((s, p) => s + res.get(p.id)[k], 0);
+          const meses = mesesAte(mes, 12);
+          const anterior = mesesAte(mes, 2)[0];
+          const avAnt = sel.reduce((s, p) => s + p.db.avaliacoes.filter((a) => feita(a) && (a.data || "").startsWith(anterior)).length, 0);
+          const dif = soma("avMes") - avAnt;
+          const kpis = `<div class="grid g-4 pp-kpis">
+            <div class="card kpi"><div class="kpi-label">Avaliações em ${esc(nomeMesCurto(mes))}</div><div class="kpi-value">${soma("avMes")}</div><div class="kpi-foot">${dif === 0 ? "Igual ao mês anterior" : `${dif > 0 ? "+" : "−"}${Math.abs(dif)} em relação a ${esc(nomeMesCurto(anterior))}`}</div></div>
+            <div class="card kpi"><div class="kpi-label">Alunos ativos</div><div class="kpi-value">${soma("ativos")}</div><div class="kpi-foot">${soma("novos") === 1 ? "1 aluno novo" : soma("novos") + " alunos novos"} no mês</div></div>
+            <div class="card kpi"><div class="kpi-label">Reavaliação atrasada</div><div class="kpi-value">${soma("atrasados")}</div><div class="kpi-foot">Sem avaliação há mais de ${S.REAVALIAR_DIAS} dias</div></div>
+            <div class="card kpi"><div class="kpi-label">Anamneses e treinos</div><div class="kpi-value">${soma("anMes")}<small>/ ${soma("sesMes")}</small></div><div class="kpi-foot">Anamneses / sessões no mês</div></div>
+          </div>`;
+          // Tabela por personal
+          const linhas = sel.map((p) => { const r = res.get(p.id); return `<tr>
+            <td><button type="button" class="link-btn" data-pp="${esc(p.id)}">${esc(nomeProf(p))}</button>${p.ativo ? "" : ' <span class="tag bad">Desativado</span>'}<br><span class="muted small">${esc(p.email)}</span></td>
+            <td class="num">${r.ativos}<span class="muted small"> / ${r.alunos}</span></td>
+            <td class="num"><b>${r.avMes}</b></td><td class="num">${r.anMes}</td><td class="num">${r.sesMes}</td><td class="num">${r.novos}</td>
+            <td class="num">${r.atrasados ? `<span class="tag warn">${r.atrasados}</span>` : "0"}</td>
+            <td class="mono small">${esc(quandoBR(r.ultimaAcao))}</td></tr>`; }).join("");
+          const tabela = `<section class="card" aria-labelledby="pp-t1" style="margin-top:18px"><div class="card-head"><div><h2 id="pp-t1">Por personal em ${esc(nomeMesLongo(mes))}</h2><p class="muted small">Toque no nome para ver só os alunos e as ações daquele personal.</p></div></div>
+            ${sel.length ? `<div class="table-wrap"><table class="pp-tab"><thead><tr><th>Personal</th><th class="num">Alunos ativos</th><th class="num">Avaliações</th><th class="num">Anamneses</th><th class="num">Sessões</th><th class="num">Alunos novos</th><th class="num">Reavaliação atrasada</th><th>Última ação</th></tr></thead><tbody>${linhas}</tbody>
+            ${!um && sel.length > 1 ? `<tfoot><tr><th>Total</th><th class="num">${soma("ativos")}</th><th class="num">${soma("avMes")}</th><th class="num">${soma("anMes")}</th><th class="num">${soma("sesMes")}</th><th class="num">${soma("novos")}</th><th class="num">${soma("atrasados")}</th><th></th></tr></tfoot>` : ""}</table></div>` : '<p class="muted">Nenhum personal cadastrado. Libere o acesso em <a href="#/equipe">Equipe</a>.</p>'}</section>`;
+          // Avaliações por mês (12 meses até o mês escolhido)
+          const porMes = (p) => meses.map((m) => p.db.avaliacoes.filter((a) => feita(a) && (a.data || "").startsWith(m)).length);
+          const mat = sel.map((p) => [p, porMes(p)]);
+          const max = Math.max(1, ...mat.flatMap(([, v]) => v));
+          const cel = (v, m) => `<td class="num pp-heat${m === mes ? " pp-sel" : ""}" style="--h:${(v / max).toFixed(2)}">${v || '<span class="muted">0</span>'}</td>`;
+          const totMes = meses.map((_, i) => mat.reduce((s, [, v]) => s + v[i], 0));
+          const matriz = `<section class="card" aria-labelledby="pp-t2" style="margin-top:18px"><div class="card-head"><div><h2 id="pp-t2">Avaliações por mês</h2><p class="muted small">Últimos 12 meses até ${esc(nomeMesLongo(mes))}. Quanto mais forte a cor, mais avaliações.</p></div></div>
+            <div class="table-wrap"><table class="pp-mat"><thead><tr><th>Personal</th>${meses.map((m) => `<th class="num${m === mes ? " pp-sel" : ""}"><button type="button" class="link-btn" data-mes="${m}" aria-label="Ver ${esc(nomeMesLongo(m))}">${esc(nomeMesCurto(m))}</button></th>`).join("")}<th class="num">Total</th></tr></thead>
+            <tbody>${mat.map(([p, v]) => `<tr><td>${esc(nomeProf(p))}</td>${v.map((x, i) => cel(x, meses[i])).join("")}<td class="num"><b>${v.reduce((s, x) => s + x, 0)}</b></td></tr>`).join("")}</tbody>
+            ${mat.length > 1 ? `<tfoot><tr><th>Total</th>${totMes.map((x, i) => `<th class="num${meses[i] === mes ? " pp-sel" : ""}">${x}</th>`).join("")}<th class="num">${totMes.reduce((s, x) => s + x, 0)}</th></tr></tfoot>` : ""}</table></div></section>`;
+          // Alunos
+          const alunos = sel.flatMap((p) => p.db.alunos.map((a) => ({ p, a, r: res.get(p.id) }))).sort((x, y) => x.a.nome.localeCompare(y.a.nome, "pt-BR"));
+          const hoje = hojeLocal();
+          const alunosHtml = `<section class="card" aria-labelledby="pp-t3" style="margin-top:18px"><div class="card-head"><div><h2 id="pp-t3">Alunos ${um ? "de " + esc(nomeProf(sel[0])) : "de todos os personais"}</h2><p class="muted small">${alunos.length} alunos. Abrir a ficha mostra tudo do aluno, só para leitura.</p></div>
+              <div class="field pp-busca"><label for="ppBusca" class="sr-only">Buscar aluno</label><input type="search" id="ppBusca" placeholder="Buscar aluno"></div></div>
+            ${alunos.length ? `<div class="table-wrap"><table class="pp-alunos"><thead><tr><th>Aluno</th>${um ? "" : "<th>Personal</th>"}<th>Situação</th><th class="num">Avaliações</th><th class="num">No mês</th><th>Última avaliação</th><th>Reavaliação</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
+              ${alunos.map(({ p, a, r }) => {
+                const avs = p.db.avaliacoes.filter((x) => feita(x) && x.alunoId === a.id), noMes = avs.filter((x) => (x.data || "").startsWith(mes)).length;
+                const u = r.ultimaDe.get(a.id), dias = u ? diasEntre(u, hoje) : null, inativo = a.status === "inativo";
+                const reav = inativo ? '<span class="muted">—</span>' : !u ? '<span class="tag bad">Nunca avaliado</span>' : dias > S.REAVALIAR_DIAS ? `<span class="tag warn">Atrasada ${dias - S.REAVALIAR_DIAS} d</span>` : `<span class="tag good">Em dia</span>`;
+                return `<tr data-busca="${esc((a.nome + " " + nomeProf(p)).toLowerCase())}"><td><b>${esc(a.nome)}</b></td>${um ? "" : `<td class="small">${esc(nomeProf(p))}</td>`}<td>${inativo ? '<span class="tag">Inativo</span>' : '<span class="tag accent">Ativo</span>'}</td>
+                  <td class="num">${avs.length}</td><td class="num">${noMes ? `<b>${noMes}</b>` : '<span class="muted">0</span>'}</td><td class="mono small">${u ? dataBR(u) : "—"}</td><td>${reav}</td>
+                  <td><button type="button" class="btn btn-ghost btn-sm" data-abrir="${esc(p.id)}" data-aluno="${esc(a.id)}">Abrir ficha</button></td></tr>`;
+              }).join("")}</tbody></table></div><p class="muted small pp-vazio" hidden>Nenhum aluno com esse nome.</p>` : '<p class="muted">Nenhum aluno cadastrado.</p>'}</section>`;
+          // Avaliações feitas no mês
+          const avsMes = sel.flatMap((p) => p.db.avaliacoes.filter((a) => feita(a) && (a.data || "").startsWith(mes)).map((av) => ({ p, av, al: p.db.alunos.find((x) => x.id === av.alunoId) }))).sort((x, y) => y.av.data.localeCompare(x.av.data));
+          const avMesHtml = `<section class="card" aria-labelledby="pp-t4" style="margin-top:18px"><div class="card-head"><div><h2 id="pp-t4">Avaliações feitas em ${esc(nomeMesLongo(mes))}</h2><p class="muted small">${avsMes.length} avaliações${um ? "" : " de todos os personais"}.</p></div></div>
+            ${avsMes.length ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Aluno</th>${um ? "" : "<th>Personal</th>"}<th class="num">Peso</th><th><span class="sr-only">Ações</span></th></tr></thead><tbody>
+              ${avsMes.map(({ p, av, al }) => `<tr><td class="mono small">${dataBR(av.data)}</td><td>${esc(al ? al.nome : "Aluno excluído")}</td>${um ? "" : `<td class="small">${esc(nomeProf(p))}</td>`}<td class="num mono">${S.n(av.peso) ? fmt(av.peso) + " kg" : "—"}</td>
+                <td>${al ? `<button type="button" class="btn btn-ghost btn-sm" data-abrir="${esc(p.id)}" data-rel="${esc(av.id)}">Ver relatório</button>` : ""}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted" style="margin:0">Nenhuma avaliação neste mês.</p>'}</section>`;
+          // Registro de ações
+          const acoes = sel.flatMap((p) => p.db.auditoria.filter((l) => mesLocal(l.ts) === mes).map((l) => ({ p, l }))).sort((x, y) => (y.l.ts || "").localeCompare(x.l.ts || ""));
+          const tipos = [...new Set(acoes.map((x) => x.l.acao))].sort();
+          if (PP.acao && !tipos.includes(PP.acao)) PP.acao = "";
+          const filtradas = acoes.filter((x) => !PP.acao || x.l.acao === PP.acao), mostrar = filtradas.slice(0, 300);
+          const logHtml = `<section class="card" aria-labelledby="pp-t5" style="margin-top:18px"><div class="card-head"><div><h2 id="pp-t5">Tudo o que foi feito em ${esc(nomeMesLongo(mes))}</h2><p class="muted small">${filtradas.length} ações registradas${filtradas.length > mostrar.length ? `, mostrando as ${mostrar.length} mais recentes` : ""}: cadastros, alterações, exclusões, fotos, avaliações, treinos e relatórios.</p></div>
+              ${tipos.length ? `<div class="field"><label for="ppAcao" class="sr-only">Tipo de ação</label><select id="ppAcao"><option value="">Todas as ações</option>${tipos.map((t) => `<option value="${esc(t)}" ${PP.acao === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>` : ""}</div>
+            ${mostrar.length ? `<div class="table-wrap"><table><thead><tr><th>Quando</th>${um ? "" : "<th>Personal</th>"}<th>Ação</th><th>O quê</th><th>Detalhe</th></tr></thead><tbody>
+              ${mostrar.map(({ p, l }) => `<tr><td class="mono small">${esc(quandoBR(l.ts))}</td>${um ? "" : `<td class="small">${esc(nomeProf(p))}</td>`}<td><span class="tag ${l.acao === "Exclusão" ? "bad" : l.acao === "Criação" ? "good" : ""}">${esc(l.acao)}</span></td><td>${esc(l.entidade)}</td><td class="muted small">${esc(l.detalhe)}</td></tr>`).join("")}</tbody></table></div>` : '<p class="muted" style="margin:0">Nenhuma ação registrada neste mês.</p>'}</section>`;
+          return kpis + tabela + matriz + alunosHtml + avMesHtml + logHtml;
+        };
+        const ligar = () => {
+          // No celular a tabela de meses abre já mostrando o mês escolhido (fica à direita).
+          const mw = $(".pp-mat", corpo); if (mw) mw.parentElement.scrollLeft = mw.parentElement.scrollWidth;
+          $$("[data-pp]", corpo).forEach((b) => b.addEventListener("click", () => { PP.prof = b.dataset.pp; desenhar(); $("#ppCorpo").scrollIntoView({ block: "start" }); }));
+          $$("[data-mes]", corpo).forEach((b) => b.addEventListener("click", () => { PP.mes = b.dataset.mes; selMes.value = PP.mes; desenhar(); }));
+          const ac = $("#ppAcao", corpo); if (ac) ac.addEventListener("change", () => { PP.acao = ac.value; desenhar(); $("#ppAcao").focus(); });
+          const bu = $("#ppBusca", corpo);
+          if (bu) bu.addEventListener("input", () => { const q = bu.value.trim().toLowerCase(); let n = 0; $$(".pp-alunos tbody tr", corpo).forEach((tr) => { const ok = !q || tr.dataset.busca.includes(q); tr.hidden = !ok; if (ok) n++; }); const v = $(".pp-vazio", corpo); if (v) v.hidden = n > 0; });
+          $$("[data-abrir]", corpo).forEach((b) => b.addEventListener("click", async () => {
+            b.disabled = true;
+            try { await S.Nuvem.mudarVisao(b.dataset.abrir); } catch (err) { toast(err.message); b.disabled = false; return; }
+            shell(); location.hash = b.dataset.rel ? "#/relatorio/" + b.dataset.rel : "#/aluno/" + b.dataset.aluno; render();
+          }));
+        };
+        const carregar = async () => {
+          try { PP.dados = await S.Nuvem.carteiras(); PP.erro = ""; } catch (err) { corpo.innerHTML = `<div class="card"><p class="field-error" style="margin:0">${esc(err.message)}</p></div>`; return; }
+          desenhar();
+        };
+        selProf.addEventListener("change", () => { PP.prof = selProf.value; PP.acao = ""; desenhar(); });
+        selMes.addEventListener("change", () => { if (/^\d{4}-\d{2}$/.test(selMes.value)) { PP.mes = selMes.value; desenhar(); } });
+        $("#ppAtual", root).addEventListener("click", async (e) => { e.currentTarget.disabled = true; await carregar(); e.currentTarget.disabled = false; toast("Dados atualizados"); });
+        $("#ppCsv", root).addEventListener("click", () => {
+          if (!PP.dados) return;
+          const lista = PP.prof === "todos" ? PP.dados : PP.dados.filter((p) => p.id === PP.prof), meses = mesesAte(PP.mes, 12);
+          const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+          const linhas = [["Personal", "E-mail", "Alunos ativos", "Alunos total", "Alunos novos no mês", "Reavaliação atrasada", "Anamneses no mês", "Sessões no mês", ...meses.map((m) => "Avaliações " + m)].map(q).join(";")];
+          for (const p of lista) { const r = resumoProf(p, PP.mes); linhas.push([nomeProf(p), p.email, r.ativos, r.alunos, r.novos, r.atrasados, r.anMes, r.sesMes, ...meses.map((m) => p.db.avaliacoes.filter((a) => feita(a) && (a.data || "").startsWith(m)).length)].map(q).join(";")); }
+          const blob = new Blob(["﻿" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" });
+          const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `personais-${PP.mes}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+        });
+        // Volta para os próprios dados (a tela lê tudo direto do banco).
+        if (S.Nuvem.visao !== "meu") S.Nuvem.mudarVisao("meu").then(() => { const vs = $("#visaoSel"); if (vs) vs.value = "meu"; });
+        if (PP.dados) desenhar();
+        carregar();
+      } };
+  }
+
   /* ---------- Entrada com PIN (modo servidor) ---------- */
   function telaPin(criar) {
     document.title = "Entrar · Body Scan";
@@ -2009,8 +2163,8 @@
     try { st = await S.init(); } catch (e) { st = { precisa: null }; }
     if (st.modo === "nuvem" && st.precisa) return telaNuvem(st.precisa, st.erro);
     if (st.precisa) return telaPin(st.precisa === "criar-pin");
-    // Conta master na nuvem começa pela Equipe, onde cria os acessos dos personais.
-    if (S.nuvem && S.Nuvem.master && /^#?\/?(painel)?$/.test(location.hash)) history.replaceState(null, "", location.pathname + "#/equipe");
+    // Conta master na nuvem começa pelo painel dos personais.
+    if (S.nuvem && S.Nuvem.master && /^#?\/?(painel)?$/.test(location.hash)) history.replaceState(null, "", location.pathname + "#/personais");
     shell();
     window.addEventListener("hashchange", render);
     render();
