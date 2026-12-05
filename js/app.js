@@ -791,6 +791,100 @@
       mount: (root) => { const b = $("#evCopia", root); if (b) b.addEventListener("click", async () => { const t = `${a.nome}\n` + an.frases.join("\n"); try { await navigator.clipboard.writeText(t); toast("Resumo copiado"); } catch (e) { prompt("Copie o resumo:", t); } }); } };
   }
 
+  /* ---------- Comparar por período (até 4 meses) ----------
+     Escolhe a avaliação final e uma janela de 1 a 4 meses para trás; compara todas as
+     avaliações concluídas dentro dela, da primeira à última. */
+  const CMP_KPIS = [["peso", "Peso"], ["gordura", "Gordura corporal"], ["massaGorda", "Massa gorda"], ["massaMagra", "Massa magra"], ["cintura", "Cintura"], ["abdomen", "Abdômen"], ["quadril", "Quadril"], ["imc", "IMC"]];
+  function menosMeses(iso, n) {
+    const [y, m, d] = iso.split("-").map(Number);
+    const alvo = new Date(Date.UTC(y, m - 1 - n, 1));
+    const fim = new Date(Date.UTC(alvo.getUTCFullYear(), alvo.getUTCMonth() + 1, 0)).getUTCDate();
+    alvo.setUTCDate(Math.min(d, fim));
+    return alvo.toISOString().slice(0, 10);
+  }
+  function comparacaoPeriodo(a, avs, ateId, meses) {
+    const fim = avs.find((x) => x.id === ateId) || avs[avs.length - 1];
+    const ini = menosMeses(fim.data, meses);
+    const janela = avs.filter((x) => x.data >= ini && x.data <= fim.data);
+    const antes = avs.filter((x) => x.data < ini).pop() || null;
+    const ms = janela.map((x) => S.metricas(x, a));
+    const m0 = ms[0], m1 = ms[ms.length - 1];
+    const dias = janela.length > 1 ? diasEntre(janela[0].data, fim.data) : 0;
+    const linhas = [], placar = { good: 0, bad: 0, neutral: 0, flat: 0 };
+    for (const [, keys] of S.GRUPOS) for (const k of keys) {
+      if (!(m0[k] && m1[k]) || janela.length < 2) continue;
+      const d = +(m1[k].v - m0[k].v).toFixed(3);
+      const c = Math.abs(d) < (k === "rcq" || k === "rce" ? 0.005 : 0.05) ? "flat" : S.classe(k, a.objetivo, d);
+      placar[c]++; linhas.push({ k, de: m0[k].v, ate: m1[k].v, d, c, mes: dias >= 14 ? d / (dias / 30.44) : null });
+    }
+    return { fim, ini, janela, antes, ms, dias, linhas, placar, meses };
+  }
+  function frasesPeriodo(a, r) {
+    const L = Object.fromEntries(r.linhas.map((x) => [x.k, x]));
+    const verbo = (x, sobe, desce) => x.d > 0 ? sobe : desce;
+    const f = [`Período de ${r.dias} dias (${dataBR(r.janela[0].data)} a ${dataBR(r.fim.data)}), com ${r.janela.length} avaliações.`];
+    const p = (k, nome, un, dec = 1) => { const x = L[k]; if (!x || x.c === "flat") return; f.push(`${nome} ${verbo(x, "subiu", "caiu")} ${fmt(Math.abs(x.d), dec)} ${un} (${fmt(x.de, dec)} → ${fmt(x.ate, dec)})${x.mes !== null ? `, ritmo de ${fmt(Math.abs(x.mes), 2)} ${un} por mês` : ""}.`); };
+    p("peso", "O peso", "kg"); p("gordura", "A gordura corporal", "pontos percentuais"); p("massaGorda", "A massa gorda", "kg"); p("massaMagra", "A massa magra", "kg"); p("cintura", "A cintura", "cm");
+    const mg = L.massaGorda, mm = L.massaMagra;
+    if (mg && mm && mg.d < -0.2 && mm.d >= -0.2) f.push("A perda veio de gordura e a massa magra foi preservada.");
+    else if (mg && mm && mm.d > 0.2 && mg.d <= 0.2) f.push("Houve ganho de massa magra sem aumento de gordura.");
+    const t = r.placar.good + r.placar.bad;
+    if (t) f.push(`Na direção do objetivo (${S.OBJETIVOS[a.objetivo].toLowerCase()}), ${r.placar.good} de ${t} indicadores melhoraram e ${r.placar.bad} pioraram.`);
+    return f;
+  }
+  function ComparaPeriodo(a, head) {
+    const avs = S.Q.avaliacoesDe(a.id).filter((x) => x.status === "concluida");
+    if (avs.length < 2) return { title: a.nome, html: head + `<div class="card empty">${ic("pulse")}<h2>${avs.length ? "Só uma avaliação até agora" : "Sem avaliações concluídas"}</h2><p>A comparação por período precisa de pelo menos duas avaliações.</p><a class="btn btn-primary" href="#/aluno/${a.id}/avaliar">${avs.length ? "Fazer a reavaliação" : "Iniciar avaliação"}</a></div>` };
+    const pref = (() => { try { return JSON.parse(localStorage.getItem("bodyscan.cmp.meses")) || 4; } catch (e) { return 4; } })();
+    const st = { ate: avs[avs.length - 1].id, meses: Math.min(4, Math.max(1, +pref || 4)), serie: "peso" };
+    const corpo = (r) => {
+      if (r.janela.length < 2) return `<div class="card empty">${ic("pulse")}<h2>Só ${r.janela.length} avaliação neste período</h2><p>Entre ${dataBR(r.ini)} e ${dataBR(r.fim.data)} há apenas a avaliação de ${dataBR(r.fim.data)}.${r.antes ? ` A anterior foi em ${dataBR(r.antes.data)}, ${fmt(diasEntre(r.antes.data, r.fim.data) / 30.44, 1)} meses antes. Aumente o período${r.meses < 4 ? "" : " ou escolha outra data final"}.` : ""}</p></div>`;
+      const L = Object.fromEntries(r.linhas.map((x) => [x.k, x]));
+      const kp = CMP_KPIS.filter(([k]) => L[k]).slice(0, 8);
+      const series = SERIES.concat([["massaGorda", "Massa gorda", "#ff5f5f"], ["abdomen", "Abdômen", "#22d3ee"]]).filter(([k]) => r.ms.filter((m) => m[k]).length > 1);
+      if (!series.some(([k]) => k === st.serie) && series.length) st.serie = series[0][0];
+      const cor = (c) => c === "good" ? "var(--good)" : c === "bad" ? "var(--bad)" : "inherit";
+      const sinal = (d) => d > 0 ? "+" : d < 0 ? "−" : "±";
+      return `
+        <section class="card ev-resumo" aria-labelledby="cpr-t"><div class="card-head"><div><h2 id="cpr-t">Em resumo</h2><p class="muted small">${r.janela.length} avaliações em ${r.dias} dias · ${dataBR(r.janela[0].data)} a ${dataBR(r.fim.data)}</p></div>
+          <div class="btn-row"><span class="tag good"><span class="dot"></span>${r.placar.good} melhoraram</span><span class="tag bad"><span class="dot"></span>${r.placar.bad} pioraram</span>${r.placar.neutral ? `<span class="tag"><span class="dot"></span>${r.placar.neutral} neutros</span>` : ""}<button class="btn btn-sm" id="cpCopia">${ic("copy")}Copiar resumo</button></div></div>
+          <ul class="ev-frases">${frasesPeriodo(a, r).map((f) => `<li>${esc(f)}</li>`).join("")}</ul></section>
+        ${kp.length ? `<section class="grid g-4" style="margin-top:18px" aria-label="Primeira e última avaliação do período">${kp.map(([k, t]) => { const x = L[k], un = S.ROTULOS[k][1], dc = decs(k); return `<div class="card kpi"><div class="kpi-label">${t}</div><div class="kpi-value" style="color:${cor(x.c)}">${sinal(x.d)}${fmt(Math.abs(x.d), dc)}<small>${k === "gordura" ? "p.p." : un}</small></div><div class="kpi-foot">${fmt(x.de, dc)} → ${fmt(x.ate, dc)}${x.mes !== null && k !== "imc" ? ` · ${sinal(x.mes)}${fmt(Math.abs(x.mes), 2)}/mês` : ""}</div></div>`; }).join("")}</section>` : ""}
+        ${series.length ? `<section class="card" style="margin-top:18px" aria-labelledby="cpg-t"><div class="card-head"><h2 id="cpg-t">Evolução no período</h2>
+          <div class="seg chart-tabs" role="radiogroup" aria-label="Indicador do gráfico">${series.map(([k, t]) => `<label><input type="radio" name="cpserie" value="${k}" ${k === st.serie ? "checked" : ""}><span>${t}</span></label>`).join("")}</div></div><div id="cpGraf"></div></section>` : ""}
+        <section class="card" style="margin-top:18px" aria-labelledby="cpt-t"><div class="card-head"><div><h2 id="cpt-t">Avaliação por avaliação</h2><p class="muted small">Cada célula compara com a coluna anterior; a última coluna é a variação do período. Cores seguem o objetivo: ${esc(S.OBJETIVOS[a.objetivo]).toLowerCase()}.</p></div>
+          <div class="legend"><span><i style="background:var(--good)"></i>Melhorou</span><span><i style="background:var(--bad)"></i>Piorou</span><span><i style="background:var(--ice)"></i>Neutro</span></div></div>
+          ${tabelaComparativa(a, r.janela, { max: r.janela.length })}</section>`;
+    };
+    return { title: a.nome, html: head + `
+      <section class="card cmp-ctrl" aria-labelledby="cpc-t"><div class="card-head" style="margin-bottom:0"><div><h2 id="cpc-t">Comparar evolução</h2><p class="muted small">Escolha a avaliação final e quantos meses voltar (até 4). Entram todas as avaliações concluídas desse período.</p></div>
+        <div class="btn-row" style="align-items:flex-end">
+          <div class="field" style="margin:0"><span class="label" id="l-cpm">Período</span><div class="seg seg-sm" role="radiogroup" aria-labelledby="l-cpm">${[1, 2, 3, 4].map((n) => `<label><input type="radio" name="cpmeses" value="${n}" ${n === st.meses ? "checked" : ""}><span>${n} ${n === 1 ? "mês" : "meses"}</span></label>`).join("")}</div></div>
+          <div class="field" style="margin:0"><label for="cpAte">Até a avaliação de</label><select id="cpAte">${avs.slice().reverse().map((x, i) => `<option value="${x.id}">${dataBR(x.data)}${i ? "" : " · atual"}</option>`).join("")}</select></div>
+        </div></div></section>
+      <div id="cpCorpo" style="margin-top:18px"></div>`,
+      mount: (root) => {
+        const alvo = $("#cpCorpo", root);
+        let r;
+        const desenhaGraf = () => {
+          const g = $("#cpGraf", root); if (!g) return;
+          const s = SERIES.concat([["massaGorda", "Massa gorda", "#ff5f5f"], ["abdomen", "Abdômen", "#22d3ee"]]).find((x) => x[0] === st.serie);
+          g.innerHTML = C.line(r.janela.map((av, i) => ({ d: av.data, v: (r.ms[i][st.serie] || {}).v ?? null })), { color: s[2], unit: S.ROTULOS[st.serie][1], dec: decs(st.serie), label: "Evolução de " + s[1] + " no período", w: Math.max(320, Math.min(1100, g.clientWidth || 900)), h: g.clientWidth < 600 ? 220 : 260 });
+        };
+        const render = () => {
+          r = comparacaoPeriodo(a, avs, st.ate, st.meses);
+          alvo.innerHTML = corpo(r);
+          desenhaGraf();
+          $$('input[name="cpserie"]', alvo).forEach((x) => x.addEventListener("change", () => { st.serie = x.value; desenhaGraf(); }));
+          const b = $("#cpCopia", alvo);
+          if (b) b.addEventListener("click", async () => { const t = `${a.nome} · evolução de ${dataBR(r.janela[0].data)} a ${dataBR(r.fim.data)}\n` + frasesPeriodo(a, r).join("\n"); try { await navigator.clipboard.writeText(t); toast("Resumo copiado"); } catch (e) { prompt("Copie o resumo:", t); } });
+        };
+        $$('input[name="cpmeses"]', root).forEach((x) => x.addEventListener("change", () => { st.meses = +x.value; try { localStorage.setItem("bodyscan.cmp.meses", st.meses); } catch (e) {} render(); }));
+        $("#cpAte", root).addEventListener("change", (e) => { st.ate = e.target.value; render(); });
+        render();
+      } };
+  }
+
   /* ---------- Alunos ---------- */
   function Alunos() {
     const rows = (q) => S.db.alunos.filter((a) => !q || a.nome.toLowerCase().includes(q.toLowerCase())).sort((a, b) => a.nome.localeCompare(b.nome)).map((a) => {
@@ -1582,7 +1676,7 @@
     const anam = S.Q.anamneseDe(a.id);
     const m = ult ? S.metricas(ult, a) : {}, mp = pen ? S.metricas(pen, a) : {};
     const al = S.alertas(a, ult, anam);
-    const tabs = [["visao", "Visão geral"], ["evolucao", "Evolução"], ["avaliacoes", "Avaliações"], ["fotos", "Fotos"], ["postura", "Postura"], ["treinos", "Treinos"], ["saude", "Anamnese"], ["cadastro", "Cadastro"]];
+    const tabs = [["visao", "Visão geral"], ["evolucao", "Evolução"], ["comparar", "Comparar"], ["avaliacoes", "Avaliações"], ["fotos", "Fotos"], ["postura", "Postura"], ["treinos", "Treinos"], ["saude", "Anamnese"], ["cadastro", "Cadastro"]];
     const rascS = lerRasc(a.id), emSessao = rascS && (rascS.iniciadoEm || (rascS.exercicios || []).length);
 
     const head = `
@@ -1595,6 +1689,7 @@
 
     if (tab === "treinos") return TreinosFicha(a, head);
     if (tab === "evolucao") return EvolucaoFicha(a, head);
+    if (tab === "comparar") return ComparaPeriodo(a, head);
     if (tab === "avaliacoes") return { title: a.nome, html: head + `
       <div class="card">${rasc.length ? `<div class="alert" style="margin-bottom:16px">${ic("alert")}<div>${rasc.length} avaliação em rascunho. ${rasc.map((r) => `<a href="#/avaliacao/${r.id}/editar">Continuar a de ${dataBR(r.data)}</a>`).join(" · ")}</div></div>` : ""}
       ${avs.length ? `<div class="table-wrap"><table><thead><tr><th>Data</th><th>Responsável</th><th>Fonte da gordura</th><th>Captura</th><th class="num">Peso</th><th class="num">Gordura</th><th></th></tr></thead><tbody>
@@ -1654,7 +1749,7 @@
         <div class="seg chart-tabs" role="radiogroup" aria-label="Indicador do gráfico">${disponiveis.map(([k, t], i) => `<label><input type="radio" name="serie" value="${k}" ${i === 0 ? "checked" : ""}><span>${t}</span></label>`).join("")}</div></div>
         <div id="grafico"></div></section>` : ""}
       <section class="card" style="margin-top:18px" aria-labelledby="cmp-t"><div class="card-head"><div><h2 id="cmp-t">Comparativo das últimas avaliações</h2><p class="muted small">Cada célula compara com a coluna anterior. Cores seguem o objetivo: ${esc(S.OBJETIVOS[a.objetivo]).toLowerCase()}.</p></div>
-        <div class="legend"><span><i style="background:var(--good)"></i>Melhorou</span><span><i style="background:var(--bad)"></i>Piorou</span><span><i style="background:var(--ice)"></i>Neutro</span></div></div>
+        <div class="btn-row"><div class="legend"><span><i style="background:var(--good)"></i>Melhorou</span><span><i style="background:var(--bad)"></i>Piorou</span><span><i style="background:var(--ice)"></i>Neutro</span></div>${avs.length > 1 ? `<a class="btn btn-sm" href="#/aluno/${a.id}/comparar">Comparar por período</a>` : ""}</div></div>
         ${tabelaComparativa(a, avs)}</section>
       ${ult.analise && (ult.analise.observacoes || ult.analise.metas) ? `<div class="grid g-2" style="margin-top:18px">${ult.analise.observacoes ? `<section class="card"><h2 style="margin-bottom:10px">Observações do profissional</h2><p class="muted" style="margin:0">${esc(ult.analise.observacoes)}</p></section>` : ""}${ult.analise.metas ? `<section class="card"><h2 style="margin-bottom:10px">Metas</h2><p class="muted" style="margin:0">${esc(ult.analise.metas)}</p></section>` : ""}</div>` : ""}`
       : (al.length ? `<section class="card" style="margin-bottom:18px" aria-labelledby="al-t"><div class="card-head"><h2 id="al-t">Pontos de atenção da anamnese</h2><a class="btn btn-sm btn-ghost" href="#/aluno/${a.id}/saude">Ver anamnese</a></div><div class="stack" style="gap:10px">${al.map((x) => `<div class="alert" style="${x.t === "bad" ? "border-color:rgba(255,111,111,.3);background:var(--bad-soft)" : ""}">${ic("alert")}<div>${esc(x.m)}</div></div>`).join("")}</div></section>` : "") + `<div class="card empty">${ic("body")}<h2>Nenhuma avaliação concluída</h2><p>${anam ? "A anamnese já está registrada." : "Comece pela anamnese ou vá direto às medidas."}</p><div class="btn-row" style="justify-content:center">${anam ? "" : `<a class="btn" href="#/aluno/${a.id}/anamnese">Preencher anamnese</a>`}<a class="btn btn-primary" href="#/aluno/${a.id}/avaliar">Iniciar avaliação</a></div></div>`),
